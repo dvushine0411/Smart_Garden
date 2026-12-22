@@ -306,6 +306,17 @@ void ControlEngine::handleRfid(SharedData& d, const char* uid, uint32_t now, Com
   st.rfidScanCount++;
   strncpy(r.text, norm, UID_STR_LEN - 1);
 
+  // Ghi sự kiện ra vào; đầy thì bỏ sự kiện cũ nhất
+  AccessLog& al = d.access;
+  if (al.count == ACCESS_EVENT_QUEUE) { al.head = (al.head + 1) % ACCESS_EVENT_QUEUE; al.count--; }
+  AccessEvent& ev = al.items[(al.head + al.count) % ACCESS_EVENT_QUEUE];
+  strncpy(ev.uid, norm, UID_STR_LEN - 1);
+  ev.uid[UID_STR_LEN - 1] = '\0';
+  ev.allowed = allow;
+  ev.atMs = now;
+  al.count++;
+  al.seq++;
+
   if (allow) {
     beep(d, BuzzerPattern::BEEP_1);
     log("RFID HOP LE: %s", norm);

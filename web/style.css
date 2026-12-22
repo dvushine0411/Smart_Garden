@@ -281,3 +281,25 @@ input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-v
   max-width: calc(100% - 32px); box-shadow: 0 4px 16px rgba(0,0,0,.2);
 }
 .toast.err { background: var(--danger); color: #fff; }
+
+/* ---- Ngưỡng trên ô cảm biến, hộp thoại, lịch sử ra vào ---- */
+.t-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.t-edit { border: 1px solid var(--line); background: transparent; color: var(--accent); border-radius: 7px; padding: 4px 9px; font-size: 12.5px; font-weight: 600; cursor: pointer; flex: none; }
+.t-edit:hover { border-color: var(--accent); }
+.tile.caution { border-color: var(--warn); background: var(--warn-soft); }
+.tile.caution .t-val b, .tile.caution .t-sub { color: var(--warn); }
+.dialog { width: min(400px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: var(--panel); color: var(--text); }
+.dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.dlg-fields { display: grid; gap: 12px; }
+.dlg-fields label { display: grid; gap: 5px; font-size: 14px; font-weight: 550; }
+.dlg-fields label small { font-weight: 400; color: var(--muted); }
+.dialog .error { margin-top: 12px; }
+.dialog .cfg-actions { margin-top: 16px; }
+.access li { align-items: baseline; flex-wrap: wrap; }
+.access li .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.access li .who small { display: block; color: var(--muted); font-size: 12px; }
+.access:empty::after { content: "Chưa có lượt quẹt thẻ nào"; }
+.list li .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.list li .who small { display: block; color: var(--muted); }
+.list .row { flex-wrap: nowrap; }
+@media (max-width: 640px) { .t-head { align-items: flex-start; } .t-edit { padding: 6px 8px; } }

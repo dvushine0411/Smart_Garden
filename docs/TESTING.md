@@ -45,7 +45,7 @@ status                 # lệnh Serial như trên ESP32
 
 | # | Thao tác | Kết quả mong đợi |
 |---|---|---|
-| 0.1 | Nạp env **`esp32dev_bare`** (tắt MQ-2/lửa vì chân hở dễ báo giả; Cloud tự tắt nếu `secrets.h` chưa điền), mở monitor | `[BOOT] === Smart Garden STEM FW 1.1.0 ...`, `Whitelist trong -> nap 1 the mac dinh`, bảng lệnh `help` |
+| 0.1 | Nạp env **`esp32dev_bare`** (tắt MQ-2/lửa vì chân hở dễ báo giả; Cloud tự tắt nếu `secrets.h` chưa điền), mở monitor | `[BOOT] === Smart Garden STEM FW 1.2.0 ...`, `Whitelist trong -> nap 1 the mac dinh`, bảng lệnh `help` |
 | 0.2 | Đợi 10 s | Không reset lặp lại. `[RFID] Khong tim thay RC522` là bình thường (chưa lắp) |
 | 0.3 | `status` | Đất thường báo `LOI CAM BIEN` (chân 34 hở — đúng, vì chưa lắp) và `Bom: TAT (FAULT_LOCK)`; DHT báo `LOI` sau ~7,5 s |
 | 0.4 | `sim soil 20` rồi đợi 2 s | `[ENG] BOM BAT (AUTO_SOIL), dat=20%`. Đo GPIO 26 = **0 V** (relay kích mức thấp) |
@@ -125,7 +125,7 @@ cắm lại tự hoạt động. `Khong tim thay RC522` → kiểm tra 3V3, th�
 
 | # | Kiểm tra | Đạt khi |
 |---|---|---|
-| 4.1 | Latest telemetry | Cập nhật mỗi 5 s; quẹt thẻ/bật bơm hiện **ngay** (< 1 s) |
+| 4.1 | Latest telemetry | Cập nhật mỗi 3 s; quẹt thẻ/bật bơm hiện **ngay** (< 1 s) |
 | 4.2 | Switch AUTO / Bơm / Cổng trên dashboard và Mobile App | Đổi trạng thái, Serial có log tương ứng; switch hiển thị đúng sau khi tải lại trang |
 | 4.3 | Đổi Shared Attribute `soil_low` = 30 | Serial `Shared attributes (cap nhat)`; client attribute `active_soil_low` = 30 |
 | 4.4 | Tắt router 2 phút, trong lúc đó sửa `soil_high` trên Cloud và gõ `set temp_high 30` trên Serial; bật router | Sau khi kết nối lại: `soil_high` = giá trị Cloud mới, `temp_high` giữ 30 (cơ chế shadow) |

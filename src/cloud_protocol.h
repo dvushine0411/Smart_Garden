@@ -31,6 +31,8 @@ void makeCommand(ControlCommand& c, CmdType t, CmdSource s);
 
 // ---- Telemetry / Attributes (trả về số byte, 0 nếu buffer không đủ) ----
 size_t buildTelemetry(const SharedData& d, uint32_t uptimeS, char* buf, size_t len);
+// 1 lần quẹt thẻ: {"access_event":{"uid":"..","ok":true,"age_ms":120}}; age_ms = đã xảy ra bao lâu trước khi gửi
+size_t buildAccessEvent(const AccessEvent& e, uint32_t now, char* buf, size_t len);
 size_t buildClientAttributes(const SharedData& d, const DeviceInfo& info, char* buf, size_t len);
 size_t buildAttributeRequest(char* buf, size_t len);
 

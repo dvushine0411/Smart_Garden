@@ -19,7 +19,7 @@ Thiết bị dùng MQTT `thingsboard.cloud:1883`, username = Access Token, clien
 
 ## 2. Dữ liệu thiết bị gửi lên
 
-**Telemetry** (`v1/devices/me/telemetry`) — gửi mỗi `telemetry_interval_ms` (mặc định 5 s) và **ngay lập tức** khi có sự kiện
+**Telemetry** (`v1/devices/me/telemetry`) — gửi mỗi `telemetry_interval_ms` (mặc định 3 s) và **ngay lập tức** khi có sự kiện
 (bơm/cổng đổi trạng thái, quẹt thẻ, báo động, lỗi cảm biến; các sự kiện dồn dập được gom tối đa 4 bản tin/giây):
 
 | Key | Kiểu | Ý nghĩa |
@@ -36,6 +36,7 @@ Thiết bị dùng MQTT `thingsboard.cloud:1883`, username = Access Token, clien
 | `sensor_fault_dht`, `sensor_fault_soil`, `rfid_ready` | bool | |
 | `sim_active` | bool | Chỉ xuất hiện khi đang dùng lệnh `sim` (giả lập) trên Serial |
 | `uptime_s`, `rssi` | số | |
+| `access_event` | JSON | Mỗi lần quẹt thẻ gửi riêng 1 bản: `{"uid":"A3 4F 12 9B","ok":true,"age_ms":120}`. Giờ quẹt = thời điểm nhận − `age_ms`. Mất mạng giữ 8 lượt gần nhất rồi gửi bù (reset/mất điện thì mất) |
 
 **Client attributes** (gửi khi kết nối, khi cấu hình đổi và mỗi 60 s): `fw_version, board, mac, ip, free_heap, cards_count`
 và cấu hình **đang chạy thật** với tiền tố `active_` (vd `active_soil_low`). Dùng các key `active_*` để hiển thị trên dashboard
@@ -58,7 +59,7 @@ Thiết bị → tab **Attributes** → chọn scope **Shared attributes** → *
 | `safety_pump_on_fire` | Boolean | | false |
 | `auto_open_gate_on_emergency` | Boolean | | true |
 | `manual_pump_timeout_ms` | Integer | 2000..120000 | 30000 |
-| `telemetry_interval_ms` | Integer | 2000..60000 | 5000 |
+| `telemetry_interval_ms` | Integer | 2000..60000 | 3000 |
 
 - Giá trị ngoài miền bị **giới hạn (clamp)**, không bị từ chối. Đặt `soil_low` ≥ `soil_high`−5 thì giá trị còn lại tự dịch.
 - Khi bạn sửa Shared Attribute, ThingsBoard đẩy ngay xuống thiết bị (log `Shared attributes (cap nhat)`).
@@ -144,5 +145,5 @@ Bật thông báo đẩy về điện thoại trong **Notification center → Ru
 
 ## 7. Lưu ý gói miễn phí
 
-Gói miễn phí ThingsBoard Cloud giới hạn số message / data point. Mặc định firmware gửi 5 s/lần (≈ 20 key/bản tin).
+Gói miễn phí ThingsBoard Cloud giới hạn số message / data point. Mặc định firmware gửi 3 s/lần, gần 29.000 bản tin/ngày (≈ 20 key/bản tin).
 Có thể tăng `telemetry_interval_ms` lên 10000–30000 để tiết kiệm; sự kiện quan trọng vẫn được gửi ngay.

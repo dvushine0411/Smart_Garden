@@ -73,12 +73,12 @@
 
       <!-- Cảm biến -->
       <section class="tiles">
-        <div class="tile" id="t-temp"><span class="t-label">Nhiệt độ</span><span class="t-val"><b data-k="temperature">--</b><small>°C</small></span><span class="t-sub" data-sub="temp"></span></div>
-        <div class="tile" id="t-hum"><span class="t-label">Độ ẩm không khí</span><span class="t-val"><b data-k="humidity">--</b><small>%</small></span><span class="t-sub" data-sub="hum"></span></div>
-        <div class="tile" id="t-soil"><span class="t-label">Độ ẩm đất</span><span class="t-val"><b data-k="soil_moisture">--</b><small>%</small></span>
+        <div class="tile" id="t-temp"><span class="t-head"><span class="t-label">Nhiệt độ</span><button type="button" class="t-edit" data-thr="temp" aria-label="Chỉnh ngưỡng Nhiệt độ">Ngưỡng</button></span><span class="t-val"><b data-k="temperature">--</b><small>°C</small></span><span class="t-sub" data-sub="temp"></span></div>
+        <div class="tile" id="t-hum"><span class="t-head"><span class="t-label">Độ ẩm không khí</span><button type="button" class="t-edit" data-thr="hum" aria-label="Chỉnh ngưỡng Độ ẩm không khí">Ngưỡng</button></span><span class="t-val"><b data-k="humidity">--</b><small>%</small></span><span class="t-sub" data-sub="hum"></span></div>
+        <div class="tile" id="t-soil"><span class="t-head"><span class="t-label">Độ ẩm đất</span><button type="button" class="t-edit" data-thr="soil" aria-label="Chỉnh ngưỡng Độ ẩm đất">Ngưỡng</button></span><span class="t-val"><b data-k="soil_moisture">--</b><small>%</small></span>
           <div class="meter" aria-hidden="true"><div class="band" id="soilBand"></div><div class="fill" id="soilFill"></div></div>
           <span class="t-sub" data-sub="soil"></span></div>
-        <div class="tile" id="t-gas"><span class="t-label">Khí gas (MQ-2)</span><span class="t-val"><b data-k="gas_raw">--</b></span>
+        <div class="tile" id="t-gas"><span class="t-head"><span class="t-label">Khí gas (MQ-2)</span><button type="button" class="t-edit" data-thr="gas" aria-label="Chỉnh ngưỡng Khí gas (MQ-2)">Ngưỡng</button></span><span class="t-val"><b data-k="gas_raw">--</b></span>
           <div class="meter" aria-hidden="true"><div class="fill" id="gasFill"></div><div class="mark" id="gasMark"></div></div>
           <span class="t-sub" data-sub="gas"></span></div>
         <div class="tile" id="t-flame"><span class="t-label">Cảm biến lửa</span><span class="t-val"><b id="flameVal">--</b></span><span class="t-sub" data-sub="flame"></span></div>
@@ -151,21 +151,25 @@
           <p class="hint"><span class="legend-pump"></span> vùng tô = bơm đang chạy (khoảng ≤ 6 giờ)</p>
         </section>
 
-        <!-- Thẻ RFID -->
+        <!-- Ra vào -->
         <section class="panel">
-          <div class="panel-head"><h2>Thẻ RFID</h2><button class="btn ghost small" id="cardsReload">Tải lại</button></div>
+          <div class="panel-head"><h2>Ra vào</h2><span class="muted small" id="accessStatus"></span></div>
           <div id="lastCard" class="last-card" hidden></div>
-          <ul id="cardList" class="list"><li class="muted">Bấm “Tải lại” để đọc danh sách từ thiết bị</li></ul>
-          <form id="cardForm" class="row">
-            <input id="cardInput" placeholder="VD: A3 4F 12 9B" maxlength="40" required aria-label="UID thẻ">
-            <button class="btn primary" type="submit">Thêm thẻ</button>
-          </form>
-          <p class="hint">Tối đa 10 thẻ. Chấp nhận <code>A34F129B</code>, <code>A3:4F:12:9B</code>…</p>
+          <ul id="accessList" class="log access"></ul>
+          <details class="calib" id="cardsBox" open>
+            <summary>Thẻ được phép vào</summary>
+            <ul id="cardList" class="list"><li class="muted">Đang chờ thiết bị…</li></ul>
+            <div class="row">
+              <button class="btn primary" type="button" id="cardAdd">Thêm thẻ</button>
+              <button class="btn ghost" type="button" id="cardsReload">Tải lại</button>
+            </div>
+            <p class="hint">Tối đa 10 thẻ. Mẹo: quẹt thẻ mới vào đầu đọc rồi bấm “Thêm thẻ này” ở trên, không cần gõ mã.</p>
+          </details>
         </section>
 
         <!-- Cấu hình -->
         <section class="panel">
-          <div class="panel-head"><h2>Cấu hình</h2><span class="muted small" id="cfgStatus"></span></div>
+          <div class="panel-head"><h2>Cấu hình khác</h2><span class="muted small" id="cfgStatus"></span></div>
           <form id="cfgForm" class="cfg"></form>
           <details class="calib">
             <summary>Hiệu chuẩn cảm biến đất</summary>
@@ -195,6 +199,30 @@
     </div>
   </main>
 </div>
+
+<!-- Chỉnh ngưỡng của một cảm biến -->
+<dialog id="thrDialog" class="dialog" aria-labelledby="thrTitle">
+  <form id="thrForm" method="dialog" novalidate>
+    <h2 id="thrTitle"></h2>
+    <div id="thrFields" class="dlg-fields"></div>
+    <p class="hint" id="thrNote"></p>
+    <p class="error" id="thrError" role="alert" hidden></p>
+    <div class="cfg-actions"><button type="button" class="btn ghost" data-close>Hủy</button><button type="submit" class="btn primary" id="thrSave">Lưu ngưỡng</button></div>
+  </form>
+</dialog>
+
+<!-- Thêm thẻ / đổi tên chủ thẻ -->
+<dialog id="cardDialog" class="dialog" aria-labelledby="cardTitle">
+  <form id="cardForm" method="dialog" novalidate>
+    <h2 id="cardTitle"></h2>
+    <div class="dlg-fields">
+      <label>Tên chủ thẻ<input id="cardName" maxlength="40" placeholder="VD: Dũng" autocomplete="off"></label>
+      <label>Mã thẻ (UID)<input id="cardUid" maxlength="40" placeholder="VD: A3 4F 12 9B" autocomplete="off" class="uid"></label>
+    </div>
+    <p class="error" id="cardError" role="alert" hidden></p>
+    <div class="cfg-actions"><button type="button" class="btn ghost" data-close>Hủy</button><button type="submit" class="btn primary" id="cardSave">Lưu</button></div>
+  </form>
+</dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 

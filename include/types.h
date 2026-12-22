@@ -160,11 +160,25 @@ struct SystemState {
 // Gói dữ liệu dùng chung giữa các Task (toàn bộ được bảo vệ bởi stateMutex)
 enum PersistBits : uint8_t { PERSIST_CONFIG = 1, PERSIST_CARDS = 2, PERSIST_SHADOW = 4 };
 
+// Mỗi lần quẹt thẻ = 1 sự kiện riêng, gửi lên Cloud để lưu lịch sử ra vào
+struct AccessEvent {
+  char     uid[UID_STR_LEN];
+  bool     allowed;
+  uint32_t atMs;
+};
+struct AccessLog {            // hàng đợi vòng, items[head] là sự kiện cũ nhất
+  AccessEvent items[ACCESS_EVENT_QUEUE];
+  uint8_t     head;
+  uint8_t     count;
+  uint32_t    seq;            // tổng số sự kiện từng ghi (để biết hàng đợi có đổi khi đang gửi)
+};
+
 struct SharedData {
   SystemConfig cfg;
   CardList     cards;
   ConfigShadow shadow;
   SystemState  st;
+  AccessLog    access;
   uint8_t      persistMask;
   uint32_t     persistDueMs;
   uint32_t     configSeq;     // tăng mỗi khi cấu hình đổi -> Cloud gửi lại client attributes

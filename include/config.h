@@ -4,7 +4,7 @@
 // =============================================================================
 #pragma once
 
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.2.0"
 
 // -----------------------------------------------------------------------------
 // FEATURE FLAGS (có thể ghi đè bằng build_flags trong platformio.ini: -DENABLE_CLOUD=0)
@@ -127,6 +127,8 @@
 #define RFID_REPEAT_GUARD_MS    2000  // Bỏ qua cùng 1 thẻ quẹt lặp trong 2 s
 #define RFID_HEALTH_CHECK_MS    10000 // Kiểm tra RC522 còn sống mỗi 10 s, tự khởi tạo lại nếu treo
 #define RFID_MAX_CARDS          10
+#define ACCESS_EVENT_QUEUE      8     // Số lần quẹt thẻ giữ lại khi mất mạng (đầy -> bỏ lần cũ nhất)
+#define ACCESS_EVENT_GAP_MS     150   // Giãn cách gửi: ThingsBoard ghi đè 2 giá trị cùng key trùng mili-giây
 #define TELEMETRY_MIN_GAP_MS    250   // Gom các sự kiện dồn dập thành 1 bản tin
 #define PERSIST_DELAY_MS        500   // Gom nhiều thay đổi cấu hình thành 1 lần ghi NVS
 

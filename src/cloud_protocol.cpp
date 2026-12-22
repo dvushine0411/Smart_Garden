@@ -119,6 +119,15 @@ size_t buildTelemetry(const SharedData& d, uint32_t uptimeS, char* buf, size_t l
   return finish(doc, buf, len);
 }
 
+size_t buildAccessEvent(const AccessEvent& e, uint32_t now, char* buf, size_t len) {
+  JsonDocument doc;
+  JsonObject o = doc["access_event"].to<JsonObject>();
+  o["uid"] = e.uid;
+  o["ok"] = e.allowed;
+  o["age_ms"] = now - e.atMs;   // chip không có giờ thực; trừ không dấu nên an toàn khi millis() tràn
+  return finish(doc, buf, len);
+}
+
 size_t buildClientAttributes(const SharedData& d, const DeviceInfo& info, char* buf, size_t len) {
   JsonDocument doc;
   doc["fw_version"] = info.fwVersion;

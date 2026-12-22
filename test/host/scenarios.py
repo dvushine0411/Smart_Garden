@@ -376,11 +376,11 @@ def t_boot_and_contract(ctx):
         check(k in d, f"telemetry thieu {k}")
     check(d["pump_state"] is False and d["gate_state"] == "CLOSED" and d["auto_mode"] is True, f"gia tri {d}")
     check(d["soil_moisture"] == 50 and d["temperature"] == 28.0, f"cam bien {d}")
-    # Nhịp định kỳ ~5 s ảo khi không có sự kiện
+    # Nhịp định kỳ ~3 s ảo khi không có sự kiện
     m = tb.mark()
     sim.sleep(16000)
     n = tb.mark() - m
-    check(2 <= n <= 5, f"so ban tin dinh ky trong 16 s = {n} (mong doi ~3)")
+    check(4 <= n <= 7, f"so ban tin dinh ky trong 16 s = {n} (mong doi ~5)")
     # client ID theo MAC: dòng log
     sim.wait_line(r"clientId=smartgarden-246f28abcdef", 100, "client id")
 
@@ -484,6 +484,11 @@ def t_dry_run_lock(ctx):
     sim.wait_state(lambda s: s["pump_on"], 2000, "bom chay lai sau clearFault")
 
 
+def access_events(tb, since):
+    with tb.lock:
+        return [x["access_event"] for x in (m[1] if isinstance(m, tuple) else m for m in tb.telemetry[since:]) if "access_event" in x]
+
+
 def t_rfid(ctx):
     sim, tb = ctx.new("rfid")
     sim.wait_line(r"Da ket noi ThingsBoard", 8000)
@@ -528,6 +533,14 @@ def t_rfid(ctx):
     n = sim.count(r"RFID HOP LE", m)
     sim.hw("cardremove")
     check(n == 1, f"the de yen bi doc lap {n} lan")
+    # Mỗi lần quẹt = đúng 1 access_event, kể cả cùng thẻ quẹt lại
+    tm = tb.mark()
+    for _ in range(2):
+        sim.sleep(2500)
+        sim.hw("card A3 4F 12 9B")
+    sim.sleep(1500)
+    ev = access_events(tb, tm)
+    check([(e["uid"], e["ok"]) for e in ev] == [("A3 4F 12 9B", True)] * 2, f"access_event {ev}")
 
 
 def t_emergency_flame(ctx):
@@ -616,6 +629,9 @@ def t_offline_first(ctx):
     d = tb.wait_telemetry(lambda d: True, 3000, "telemetry sau ket noi lai", since=tm)
     check(d["pump_state"] is True, f"telemetry phan anh trang thai moi nhat {d}")
     check(len(tb.attr_requests) > req_before, "gui lai attributes/request khi ket noi lai")
+    sim.sleep(1500)
+    ev = access_events(tb, tm)
+    check(len(ev) == 1 and ev[0]["age_ms"] >= 5000, f"the quet khi offline duoc gui bu {ev}")
 
 
 def t_shadow_sync(ctx):

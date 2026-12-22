@@ -101,7 +101,7 @@ Không dùng chân strapping (`GPIO 0, 2, 12, 15`), **không dùng GPIO 6–11**
 | :--- | :--- | :--- | :--- | :--- |
 | `Task_Safety_Input` | Core 1 | High (`3`) | `50 ms` | Quét RFID RC522, đọc Flame/MQ-2 có debounce (`3` mẫu liên tiếp), cập nhật máy trạng thái Servo cổng & mẫu tiếng còi Buzzer (non-blocking). |
 | `Task_Env_Irrigation` | Core 1 | Medium (`2`) | `200 ms` loop | **Chờ trên `controlQueue` (thay cho `vTaskDelay`)** nên lệnh RPC/RFID được xử lý ngay; mỗi 200 ms: đọc DHT mỗi `>= 2500 ms`, độ ẩm đất mỗi `2000 ms`, `serial_cli`, chạy `control_engine`, ghi relay bơm, ghi NVS (gom 500 ms), OLED (nếu bật). |
-| `Task_Cloud_MQTT` | Core 0 | Low (`1`) | `100 ms` loop | Duy trì Wi-Fi/MQTT (backoff `5 s`, gọi lại `WiFi.begin` sau `20 s`), getter RPC trả lời ngay, setter RPC đẩy vào `controlQueue` rồi trả kết quả thật qua `resultQueue`, publish Telemetry mỗi `telemetry_interval_ms` (mặc định `5000 ms`) hoặc ngay khi có sự kiện (gom tối thiểu `250 ms`/bản tin). Ngủ bằng `ulTaskNotifyTake` để được đánh thức tức thì. |
+| `Task_Cloud_MQTT` | Core 0 | Low (`1`) | `100 ms` loop | Duy trì Wi-Fi/MQTT (backoff `5 s`, gọi lại `WiFi.begin` sau `20 s`), getter RPC trả lời ngay, setter RPC đẩy vào `controlQueue` rồi trả kết quả thật qua `resultQueue`, publish Telemetry mỗi `telemetry_interval_ms` (mặc định `3000 ms`) hoặc ngay khi có sự kiện (gom tối thiểu `250 ms`/bản tin). Ngủ bằng `ulTaskNotifyTake` để được đánh thức tức thì. |
 
 - `loop()` tự xóa (`vTaskDelete`) để giải phóng RAM; `serial_cli` chạy trong `Task_Env_Irrigation`.
 - **Task Watchdog** `10 s` (panic → reset) giám sát `Task_Safety_Input` và `Task_Env_Irrigation`: treo → chip reset, relay về TẮT. `Task_Cloud_MQTT` không đăng ký vì `connect()` có thể chặn tới vài giây (chỉ ảnh hưởng Core 0).
@@ -158,7 +158,7 @@ Không dùng chân strapping (`GPIO 0, 2, 12, 15`), **không dùng GPIO 6–11**
 - **Client ID:** Sinh duy nhất theo `WiFi.macAddress()` (ví dụ `smartgarden-<mac>`).
 
 ### 7.1. Telemetry (`v1/devices/me/telemetry`)
-Gửi định kỳ mỗi `telemetry_interval_ms` (mặc định `5 s`, chỉnh `2..60 s` qua Shared Attribute — tiết kiệm hạn mức gói miễn phí) và gửi ngay khi phát sinh sự kiện (bật/tắt bơm, đóng/mở cổng, quẹt thẻ, đổi trạng thái cảnh báo, lỗi cảm biến):
+Gửi định kỳ mỗi `telemetry_interval_ms` (mặc định `3 s`, chỉnh `2..60 s` qua Shared Attribute — tiết kiệm hạn mức gói miễn phí) và gửi ngay khi phát sinh sự kiện (bật/tắt bơm, đóng/mở cổng, quẹt thẻ, đổi trạng thái cảnh báo, lỗi cảm biến):
 ```json
 {
   "temperature": 29.5,
@@ -207,7 +207,7 @@ Gửi định kỳ mỗi `telemetry_interval_ms` (mặc định `5 s`, chỉnh `
   - `safety_pump_on_fire`: `bool` (mặc định `false` để an toàn khi thử bật lửa cạnh mô hình demo; người dùng bật `true` trên App khi muốn tự xịt nước)
   - `auto_open_gate_on_emergency`: `bool` (mặc định `true`)
   - `manual_pump_timeout_ms`: `2000..120000` (mặc định `30000`)
-  - `telemetry_interval_ms`: `2000..60000` (mặc định `5000`)
+  - `telemetry_interval_ms`: `2000..60000` (mặc định `3000`)
   - Patch nhiều khóa được áp dụng **nguyên tử** (1 lần ghi NVS); nếu `soil_low` và `soil_high` cùng đổi mà vi phạm ràng buộc thì ưu tiên `soil_high`.
 
 ### 7.3. Two-way RPC (`v1/devices/me/rpc/request/+` $\rightarrow$ `v1/devices/me/rpc/response/{id}`)
@@ -273,7 +273,8 @@ Hỗ trợ gõ lệnh trực tiếp trên Serial Monitor khi lắp phần cứng
 | 10 | Chân lửa/DOUT hở (chưa lắp, tuột dây) báo cháy giả | `INPUT_PULLUP` + env `esp32dev_bare` |
 | 11 | Relay có thể nháy lúc boot; servo + bơm khởi động cùng lúc gây brownout | Ghi mức TẮT trước `pinMode`; servo quay từng bước; khuyến nghị tụ 470–1000 µF |
 | 12 | Không có cơ chế tự phục hồi khi Task treo | Task Watchdog 10 s + chốt chặn cứng bơm 130 s |
-| 13 | Telemetry 2 s × ~20 key tốn hạn mức ThingsBoard Cloud | Mặc định 5 s, chỉnh được; sự kiện gửi ngay, gom tối thiểu 250 ms |
+| 13 | Telemetry 2 s × ~20 key tốn hạn mức ThingsBoard Cloud | Mặc định 3 s, chỉnh được; sự kiện gửi ngay, gom tối thiểu 250 ms |
 | 14 | Lưu NVS có thể hỏng / đổi cấu trúc struct | Blob có `magic + version + size + CRC32`, hỏng → mặc định; gom ghi 500 ms; chỉ Task_Env ghi NVS |
 | 15 | Module relay opto 5V có thể không nhả với tín hiệu 3,3 V | Hướng dẫn tách `JD-VCC` trong `docs/WIRING.md` |
 | 16 | Chưa có cách kiểm thử trước khi lắp mạch | Lệnh `sim` trên Serial + bộ giả lập toàn hệ thống trên PC (`test/host`, `docs/TESTING.md`) |
+| 17 | Telemetry trạng thái không phân biệt được 2 lần quẹt cùng một thẻ, không có lịch sử ra vào | Sự kiện `access_event` riêng cho mỗi lần quẹt, hàng đợi 8 lượt khi mất mạng |

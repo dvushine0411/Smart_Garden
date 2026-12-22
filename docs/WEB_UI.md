@@ -29,3 +29,10 @@ User này chỉ thấy thiết bị được gán, nhưng vẫn điều khiển 
 
 - Mật khẩu chỉ gửi tới máy chủ ThingsBoard đã nhập, không được lưu. Trình duyệt chỉ lưu token phiên.
 - Máy dùng chung: bỏ chọn "Ghi nhớ đăng nhập" và bấm Đăng xuất khi xong.
+
+## Ra vào, ngưỡng và cảnh báo (firmware từ 1.2.0)
+
+- **Tên chủ thẻ** lưu ở Server attribute `card_names`, nên máy nào đăng nhập cũng thấy. Đổi tên thì lịch sử cũ cũng hiện tên mới.
+- **Lịch sử ra vào** lấy 50 lượt gần nhất trong 30 ngày, từ telemetry `access_event`.
+- **Ngưỡng**: bấm nút "Ngưỡng" trên ô cảm biến. Nhiệt độ, đất, gas gửi xuống thiết bị (Shared attributes); độ ẩm không khí chỉ để cảnh báo (Server attributes `hum_low`, `hum_high`).
+- **Cảnh báo vượt ngưỡng** chỉ hiện khi đang mở web. Tắt khi đã lùi qua khoảng đệm: nhiệt độ 1 °C, độ ẩm 3%.

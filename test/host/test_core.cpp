@@ -697,6 +697,34 @@ TEST(rfid_deny) {
   CHECK(f.d.st.gate == GateState::OPEN);
 }
 
+TEST(rfid_access_events) {
+  Fx f;
+  f.tick();
+  const AccessLog& al = f.d.access;
+  f.cmd(CmdType::RFID_SCAN, 0, "A3 4F 12 9B", CmdSource::LOCAL);
+  f.cmd(CmdType::RFID_SCAN, 0, "A3 4F 12 9B", CmdSource::LOCAL);   // cùng thẻ 2 lần -> 2 sự kiện
+  f.cmd(CmdType::RFID_SCAN, 0, "11223344", CmdSource::LOCAL);
+  f.cmd(CmdType::RFID_SCAN, 0, "zz", CmdSource::LOCAL);            // UID hỏng -> không ghi
+  CHECK_EQ(al.count, 3);
+  CHECK(al.items[0].allowed && al.items[1].allowed && !al.items[2].allowed);
+  CHECK_STR(al.items[2].uid, "11 22 33 44");
+  // Đầy hàng đợi: giữ các lần gần nhất
+  char uid[16];
+  for (int i = 0; i < ACCESS_EVENT_QUEUE; i++) {
+    snprintf(uid, sizeof(uid), "AA BB CC %02X", i);
+    f.cmd(CmdType::RFID_SCAN, 0, uid, CmdSource::LOCAL);
+  }
+  CHECK_EQ(al.count, ACCESS_EVENT_QUEUE);
+  CHECK_STR(al.items[al.head].uid, "AA BB CC 00");
+  CHECK_STR(al.items[(al.head + al.count - 1) % ACCESS_EVENT_QUEUE].uid, uid);
+  // JSON, kể cả khi millis() tràn
+  AccessEvent e = al.items[al.head];
+  e.atMs = 0xFFFFFFFFu - 99;
+  char buf[128];
+  CHECK(cloudproto::buildAccessEvent(e, 100, buf, sizeof(buf)) > 0);
+  CHECK_STR(buf, R"({"access_event":{"uid":"AA BB CC 00","ok":false,"age_ms":200}})");
+}
+
 TEST(rfid_keeps_manual_held_gate) {
   Fx f;
   f.cmd(CmdType::SET_GATE, (int)GateAction::OPEN);

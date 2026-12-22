@@ -18,7 +18,7 @@ const ConfigKeyInfo KEYS[CONFIG_KEY_COUNT] = {
   {ConfigKey::SAFETY_PUMP_ON_FIRE,         "safety_pump_on_fire",         KeyKind::BOOL,  0,     1,     0,     true},
   {ConfigKey::AUTO_OPEN_GATE_ON_EMERGENCY, "auto_open_gate_on_emergency", KeyKind::BOOL,  0,     1,     1,     true},
   {ConfigKey::MANUAL_PUMP_TIMEOUT_MS,      "manual_pump_timeout_ms",      KeyKind::INT,   2000,  120000,30000, true},
-  {ConfigKey::TELEMETRY_INTERVAL_MS,       "telemetry_interval_ms",       KeyKind::INT,   2000,  60000, 5000,  true},
+  {ConfigKey::TELEMETRY_INTERVAL_MS,       "telemetry_interval_ms",       KeyKind::INT,   2000,  60000, 3000,  true},
   {ConfigKey::SOIL_ADC_DRY,                "soil_adc_dry",                KeyKind::INT,   0,     4095,  3200,  false},
   {ConfigKey::SOIL_ADC_WET,                "soil_adc_wet",                KeyKind::INT,   0,     4095,  1400,  false},
 };

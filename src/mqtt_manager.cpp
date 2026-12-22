@@ -41,6 +41,7 @@ uint32_t lastWifiBeginMs = 0;
 uint32_t lastMqttTryMs = 0;
 uint32_t lastTelemetryMs = 0;
 uint32_t lastAttrPubMs = 0;
+uint32_t lastAccessPubMs = 0;
 uint32_t publishedCfgSeq = 0xFFFFFFFF;
 uint32_t attrReqId = 0;
 
@@ -233,6 +234,29 @@ void maybePublishTelemetry(uint32_t now) {
   if (cfgSeq != publishedCfgSeq || (now - lastAttrPubMs) >= CLIENT_ATTR_REFRESH_MS) publishClientAttributes(now);
 }
 
+// Gửi từng lần quẹt thẻ; chỉ xóa khỏi hàng đợi khi đã gửi được (mất mạng thì gửi bù sau)
+void maybePublishAccess(uint32_t now) {
+  if ((now - lastAccessPubMs) < ACCESS_EVENT_GAP_MS) return;
+  AccessEvent ev;
+  uint32_t firstSeq;
+  {
+    StateLock lock;
+    const AccessLog& al = g_data.access;
+    if (al.count == 0) return;
+    ev = al.items[al.head];
+    firstSeq = al.seq - al.count;
+  }
+  const size_t n = cloudproto::buildAccessEvent(ev, now, pubBuf, sizeof(pubBuf));
+  if (!n || !publish(TOPIC_TELEMETRY, pubBuf, n)) return;
+  lastAccessPubMs = now;
+  StateLock lock;
+  AccessLog& al = g_data.access;
+  if (al.count && al.seq - al.count == firstSeq) {   // chưa bị đẩy ra do hàng đợi đầy
+    al.head = (al.head + 1) % ACCESS_EVENT_QUEUE;
+    al.count--;
+  }
+}
+
 }  // namespace
 
 bool configured() {
@@ -283,6 +307,7 @@ void taskFn(void*) {
         mqtt.loop();   // nhận RPC / attributes (gọi onMessage)
         drainResults(true);
         maybePublishTelemetry(millis());
+        maybePublishAccess(millis());
       } else {
         drainResults(false);
       }

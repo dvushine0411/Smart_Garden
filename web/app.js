@@ -9,18 +9,30 @@ const DEV_KEY = 'sg.device';
 const RPC_TIMEOUT_MS = 8000;
 
 const CFG_KEYS = [
-  { k: 'soil_low', label: 'Đất khô dưới mức này thì tưới', unit: '%', min: 0, max: 90, step: 1, def: 40 },
-  { k: 'soil_high', label: 'Ngừng tưới khi đất đạt', unit: '%', min: 10, max: 100, step: 1, def: 65 },
-  { k: 'temp_high', label: 'Nhiệt độ được coi là nóng', unit: '°C', min: 15, max: 60, step: 0.5, def: 35 },
-  { k: 'gas_threshold', label: 'Ngưỡng báo gas (raw)', unit: '', min: 200, max: 4000, step: 10, def: 1800 },
+  { k: 'soil_low', tile: true, label: 'Đất khô dưới mức này thì tưới', unit: '%', min: 0, max: 90, step: 1, def: 40 },
+  { k: 'soil_high', tile: true, label: 'Ngừng tưới khi đất đạt', unit: '%', min: 10, max: 100, step: 1, def: 65 },
+  { k: 'temp_high', tile: true, label: 'Nhiệt độ được coi là nóng', unit: '°C', min: 15, max: 60, step: 0.5, def: 35 },
+  { k: 'gas_threshold', tile: true, label: 'Ngưỡng báo gas (raw)', unit: '', min: 200, max: 4000, step: 10, def: 1800 },
   { k: 'max_pump_run_ms', label: 'Bơm tối đa mỗi lần', unit: 's', ms: true, min: 2000, max: 60000, def: 15000 },
   { k: 'pump_cooldown_ms', label: 'Nghỉ giữa 2 lần bơm', unit: 's', ms: true, min: 1000, max: 60000, def: 10000 },
   { k: 'manual_pump_timeout_ms', label: 'Tự tắt bơm thủ công sau', unit: 's', ms: true, min: 2000, max: 120000, def: 30000 },
   { k: 'gate_auto_close_ms', label: 'Cổng tự đóng sau', unit: 's', ms: true, min: 1000, max: 30000, def: 4000 },
-  { k: 'telemetry_interval_ms', label: 'Chu kỳ gửi dữ liệu', unit: 's', ms: true, min: 2000, max: 60000, def: 5000 },
+  { k: 'telemetry_interval_ms', label: 'Chu kỳ gửi dữ liệu', unit: 's', ms: true, min: 2000, max: 60000, def: 3000 },
   { k: 'safety_pump_on_fire', label: 'Bật bơm khi phát hiện lửa', bool: true, def: false },
   { k: 'auto_open_gate_on_emergency', label: 'Mở cổng khi khẩn cấp', bool: true, def: true },
 ];
+// Ngưỡng CHỈ để cảnh báo trên web: lưu ở Server attributes, thiết bị không dùng tới
+const ALERT_KEYS = [
+  { k: 'hum_low', label: 'Cảnh báo khô khi độ ẩm dưới', unit: '%', min: 0, max: 95, step: 1, def: 40 },
+  { k: 'hum_high', label: 'Cảnh báo ẩm khi độ ẩm trên', unit: '%', min: 5, max: 100, step: 1, def: 90 },
+];
+const THRESHOLDS = {
+  temp: { title: 'Ngưỡng nhiệt độ', keys: ['temp_high'], note: 'Từ mức này web cảnh báo nóng, và ở chế độ tự động bơm sẽ tưới sớm hơn bình thường.' },
+  hum: { title: 'Ngưỡng độ ẩm không khí', keys: ['hum_low', 'hum_high'], note: 'Chỉ dùng để cảnh báo, không ảnh hưởng tới bơm.' },
+  soil: { title: 'Ngưỡng độ ẩm đất', keys: ['soil_low', 'soil_high'], note: 'Quyết định lúc bơm tự chạy và tự dừng ở chế độ tự động. Dưới mức thấp, web cảnh báo đất khô.' },
+  gas: { title: 'Ngưỡng khí gas', keys: ['gas_threshold'], note: 'Vượt mức này thiết bị báo động khẩn cấp: hú còi và mở cổng. Đừng đặt quá cao.' },
+};
+const NAMES_KEY = 'card_names'; // Server attribute: {"A3 4F 12 9B": "Dũng"}
 const SOIL_MIN_GAP = 6; // firmware: soil_low <= soil_high - 6
 
 const ERR_VI = {
@@ -68,6 +80,9 @@ const S = {
   pollTimer: null, wsTimer: null,
   dirty: new Set(),     // ô cấu hình người dùng đang sửa
   cardsLoadedFor: null,
+  access: [], accessTs: 0, accessTimer: 0,  // lịch sử quẹt thẻ (mới nhất trước)
+  alerts: {},           // cảnh báo vượt ngưỡng đang bật
+  thrOpen: null, cardEdit: null,
   cards: null,          // danh sách UID đã đọc từ thiết bị
   chart: { pts: [], pump: [], agg: false, loading: false, reqId: 0 },
 };
@@ -262,6 +277,7 @@ function logout(msg) {
     fetch(a.server + '/api/auth/logout', { method: 'POST', headers: { 'X-Authorization': 'Bearer ' + a.token } }).catch(() => {});
   }
   stopLive();
+  for (const d of $$('dialog[open]')) d.close();
   clearAuth();
   S.auth = null;
   S.dev = null;
@@ -305,6 +321,9 @@ async function selectDevice(id) {
   localStorage.setItem(DEV_KEY, id);
   S.tel = {}; S.client = {}; S.shared = {}; S.server = {};
   S.primed = false; S.prev = {}; S.dirty.clear(); S.cardsLoadedFor = null; S.cards = null;
+  S.access = []; S.accessTs = 0; S.alerts = {}; clearTimeout(S.accessTimer);
+  $('#accessList').replaceChildren(); $('#lastCard').hidden = true; delete $('#lastCard').dataset.key;
+  for (const d of $$('dialog[open]')) d.close();
   $('#log').replaceChildren();
   $('#cardList').replaceChildren(el('li', { class: 'muted', text: 'Đang chờ thiết bị…' }));
   render();
@@ -313,12 +332,16 @@ async function selectDevice(id) {
   } catch (e) {
     toast(e.message, true);
   }
+  if (S.dev !== id || !S.auth) return;
+  S.accessTs = S.tel.access_event?.ts || 0;
+  updateAlerts();
   S.primed = true;
   snapshotPrev();
   render();
   fillCfgForm(true);
   startWs();
   loadChart();
+  loadAccess();
 }
 
 // ======================= Dữ liệu: REST snapshot =======================
@@ -403,7 +426,7 @@ async function startWs() {
     if (!scope || !m.data) return;
     S.wsGotData = true;
     S.wsRetry = 0;
-    stopPolling();
+    if (S.pollTimer) { stopPolling(); loadAccess(); }
     onData(scope, m.data);
   };
   ws.onclose = () => {
@@ -439,6 +462,8 @@ function stopLive() {
 function onData(scope, data) {
   if (scope) putTs(S[scope], data);
   if (scope === 'tel' || scope === null) chartLiveAppend();
+  onAccess();
+  updateAlerts();
   detectEvents();
   scheduleRender();
   if (scope === 'shared' || scope === 'client' || scope === null) fillCfgForm(false);
@@ -452,6 +477,12 @@ function cfg(k) {
   if (S.shared[k] !== undefined) return S.shared[k].v;
   return CFG_KEYS.find((c) => c.k === k)?.def;
 }
+const cfgDef = (k) => CFG_KEYS.find((c) => c.k === k) || ALERT_KEYS.find((c) => c.k === k);
+function alertCfg(k) {
+  const v = S.server[k]?.v;
+  return typeof v === 'number' ? v : cfgDef(k).def;
+}
+const thrVal = (k) => (ALERT_KEYS.some((c) => c.k === k) ? alertCfg(k) : S.shared[k] !== undefined ? S.shared[k].v : cfg(k));
 function lastTelTs() {
   let m = 0;
   for (const k of ['uptime_s', 'pump_state', 'soil_raw']) m = Math.max(m, S.tel[k]?.ts || 0);
@@ -461,7 +492,7 @@ function isOnline() {
   if (S.server.active && S.server.active.v === false) return false;
   const ts = lastTelTs();
   if (!ts) return false;
-  const interval = Number(cfg('telemetry_interval_ms')) || 5000;
+  const interval = Number(cfg('telemetry_interval_ms')) || 3000;
   return Date.now() - ts < Math.max(3 * interval + 5000, 20000);
 }
 
@@ -475,9 +506,7 @@ function detectEvents() {
   const p = S.prev;
   const ch = (k) => tv(k) !== undefined && tv(k) !== p[k];
   if (ch('pump_state')) addLog(tv('pump_state') ? `Bơm BẬT – ${PUMP_REASON_VI[tv('pump_reason')] || tv('pump_reason')}` : 'Bơm TẮT');
-  if (ch('gate_reason') && (tv('gate_reason') === 'RFID_ALLOW' || tv('gate_reason') === 'RFID_DENY')) {
-    addLog(tv('gate_reason') === 'RFID_ALLOW' ? `Thẻ ${tv('last_uid') || ''} hợp lệ – mở cổng` : `Từ chối thẻ lạ ${tv('last_uid') || ''}`, tv('gate_reason') === 'RFID_DENY');
-  } else if (ch('gate_state')) addLog(tv('gate_state') === 'OPEN' ? 'Cổng MỞ' : 'Cổng ĐÓNG');
+  if (ch('gate_state')) addLog(tv('gate_state') === 'OPEN' ? 'Cổng MỞ' : 'Cổng ĐÓNG');
   if (ch('emergency')) {
     if (tv('emergency')) addLog(`KHẨN CẤP: ${hazardText()}`, true);
     else addLog('Hết khẩn cấp');
@@ -560,8 +589,13 @@ function render() {
   });
   $('#t-temp').classList.toggle('stale', dhtFault);
   $('#t-hum').classList.toggle('stale', dhtFault);
-  setText('[data-sub=temp]', dhtFault ? 'Cảm biến DHT lỗi' : `Nóng từ ${cfg('temp_high')} °C`);
-  setText('[data-sub=hum]', dhtFault ? 'Cảm biến DHT lỗi' : S.tel.humidity ? fmtAgo(S.tel.humidity.ts) : '');
+  const wait = (keys, text) => (keys.some(isPending) ? 'Ngưỡng mới: chờ thiết bị áp dụng' : text);
+  setText('[data-sub=temp]', dhtFault ? 'Cảm biến DHT lỗi' : wait(['temp_high'], S.alerts.temp ? `NÓNG (từ ${cfg('temp_high')} °C)` : `Nóng từ ${cfg('temp_high')} °C`));
+  const hl = alertCfg('hum_low'), hh = alertCfg('hum_high');
+  setText('[data-sub=hum]', dhtFault ? 'Cảm biến DHT lỗi' : S.alerts.hum === 'low' ? `QUÁ KHÔ (dưới ${hl}%)` : S.alerts.hum === 'high' ? `QUÁ ẨM (trên ${hh}%)` : `Bình thường: ${hl}–${hh}%`);
+  $('#t-temp').classList.toggle('caution', !!S.alerts.temp);
+  $('#t-hum').classList.toggle('caution', !!S.alerts.hum);
+  $('#t-soil').classList.toggle('caution', !!S.alerts.soil);
 
   const lo = Number(cfg('soil_low')), hi = Number(cfg('soil_high'));
   const soil = tv('soil_moisture');
@@ -570,6 +604,7 @@ function render() {
   $('#soilFill').style.width = (typeof soil === 'number' ? Math.min(100, Math.max(0, soil)) : 0) + '%';
   $('#t-soil').classList.toggle('alert', soilFault);
   setText('[data-sub=soil]', soilFault ? 'Cảm biến đất lỗi'
+    : ['soil_low', 'soil_high'].some(isPending) ? wait(['soil_low', 'soil_high'])
     : typeof soil !== 'number' ? '' : soil < lo ? `Khô (< ${lo}%)` : soil >= hi ? `Đủ ẩm (≥ ${hi}%)` : `Trong khoảng ${lo}–${hi}%`);
 
   const gas = tv('gas_raw'), thr = Number(cfg('gas_threshold'));
@@ -577,7 +612,7 @@ function render() {
   $('#gasFill').classList.toggle('over', tv('gas_detected') === true);
   $('#gasMark').style.left = Math.min(100, thr / 40.95) + '%';
   $('#t-gas').classList.toggle('alert', tv('gas_detected') === true);
-  setText('[data-sub=gas]', tv('gas_warmup') ? 'Đang làm nóng cảm biến…' : tv('gas_detected') ? `VƯỢT NGƯỠNG ${thr}` : `Ngưỡng ${thr}`);
+  setText('[data-sub=gas]', tv('gas_warmup') ? 'Đang làm nóng cảm biến…' : tv('gas_detected') ? `VƯỢT NGƯỠNG ${thr}` : wait(['gas_threshold'], `Ngưỡng ${thr}`));
 
   const flame = tv('flame_detected');
   setText('#flameVal', flame === undefined ? '--' : flame ? 'CÓ LỬA' : 'An toàn');
@@ -616,6 +651,9 @@ function render() {
 
   renderBanners(online, has);
   renderLastCard();
+  renderCards();
+  renderAccess();
+  setText('#accessStatus', S.client.fw_version && parseFloat(S.client.fw_version.v) < 1.2 ? 'Cần nạp firmware 1.2.0' : '');
   renderInfo();
   if (online && S.cardsLoadedFor !== S.dev) { S.cardsLoadedFor = S.dev; loadCards(); }
 }
@@ -627,6 +665,10 @@ function renderBanners(online, has) {
     list.push(['danger', `KHẨN CẤP: ${hazardText()}`, tv('alarm_muted') ? 'Còi đang tắt tiếng' : 'Còi đang hú – cổng mở để thoát hiểm', ['Tắt tiếng còi 60 s', 'silenceAlarm', 60]]);
   }
   if (has && !online) list.push(['warn', 'Thiết bị đang offline', `Dữ liệu cuối: ${fmtAgo(lastTelTs())}. Lệnh điều khiển sẽ không có hiệu lực cho tới khi thiết bị kết nối lại.`]);
+  const emergNow = tv('emergency') === true;
+  if (S.alerts.temp) list.push(['warn', 'Nhiệt độ cao', `Hiện tại ${tv('temperature')} °C, ngưỡng ${cfg('temp_high')} °C.`]);
+  if (S.alerts.soil) list.push(['warn', 'Đất khô', `Hiện tại ${tv('soil_moisture')}%, ngưỡng ${cfg('soil_low')}%. ${emergNow ? 'Tạm ngừng tưới vì đang khẩn cấp.' : tv('pump_state') ? 'Bơm đang tưới.' : tv('auto_mode') ? 'Chế độ tự động sẽ tưới khi đủ điều kiện.' : 'Đang ở chế độ thủ công, bơm không tự chạy.'}`]);
+  if (S.alerts.hum) list.push(['warn', S.alerts.hum === 'low' ? 'Không khí quá khô' : 'Không khí quá ẩm', `Hiện tại ${tv('humidity')}%, mức bình thường ${alertCfg('hum_low')}–${alertCfg('hum_high')}%.`]);
   if (tv('pump_reason') === 'FAULT_LOCK' && !tv('sensor_fault_soil')) {
     list.push(['warn', 'Bơm bị khóa do nghi chạy khô', 'Bơm nhiều lần mà độ ẩm đất không tăng: kiểm tra bể nước và cảm biến đất rồi bấm “Xóa lỗi”.', ['Xóa lỗi', 'clearFault', undefined]]);
   }
@@ -636,8 +678,12 @@ function renderBanners(online, has) {
   if (tv('gas_warmup')) list.push(['info', 'Cảm biến gas đang làm nóng', 'Chưa phát hiện gas trong 20 s đầu sau khi khởi động.']);
   if (tv('sim_active')) list.push(['info', 'Thiết bị đang dùng dữ liệu giả lập', 'Có lệnh “sim” trên Serial – số liệu không phải từ cảm biến thật.']);
 
-  const key = JSON.stringify(list);
-  if (key === bannerKey) return;
+  // Chỉ dựng lại khi danh sách cảnh báo đổi; số liệu đổi thì chỉ thay chữ (không làm mất nút đang bấm)
+  const key = JSON.stringify(list.map(([kind, title, , action]) => [kind, title, action]));
+  if (key === bannerKey) {
+    $$('#banners .banner small').forEach((e, i) => setText(e, list[i][2]));
+    return;
+  }
   bannerKey = key;
   $('#banners').replaceChildren(...list.map(([kind, title, sub, action]) => el('div', { class: `banner ${kind}`, role: kind === 'danger' ? 'alert' : null },
     el('div', { class: 'grow' }, title, el('small', { text: sub })),
@@ -650,13 +696,14 @@ function renderLastCard() {
   if (!uid) { box.hidden = true; return; }
   // Ưu tiên danh sách thẻ hiện tại: thẻ có thể vừa được thêm/xóa sau lần quẹt
   const valid = S.cards ? S.cards.includes(uid) : tv('last_uid_valid') === true;
-  const key = uid + valid + S.tel.last_uid.ts;
+  const name = cardName(uid);
+  const key = JSON.stringify([uid, valid, name]);
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.hidden = false;
   box.replaceChildren(...[
-    el('span', {}, 'Thẻ quẹt gần nhất: ', el('b', { class: 'uid', text: uid }), ' ', el('span', { class: 'badge ' + (valid ? '' : 'bad'), text: valid ? 'Đã đăng ký' : 'Chưa đăng ký' })),
-    valid ? null : el('button', { class: 'btn small primary', text: 'Thêm thẻ này', onclick: (e) => addCard(uid, e.currentTarget) })].filter(Boolean));
+    el('span', {}, 'Quẹt gần nhất: ', el('b', name ? { text: name } : { class: 'uid', text: uid }), ' ', el('span', { class: 'badge ' + (valid ? '' : 'bad'), text: valid ? 'Đã đăng ký' : 'Chưa đăng ký' })),
+    valid ? null : el('button', { class: 'btn small primary', text: 'Thêm thẻ này', onclick: () => openCard(uid, true) })].filter(Boolean));
 }
 
 function renderInfo() {
@@ -683,21 +730,204 @@ async function loadCards(btn) {
   S.cards = r;
   scheduleRender();
   const ul = $('#cardList');
-  if (!r.length) { ul.replaceChildren(el('li', { class: 'muted', text: 'Chưa có thẻ nào' })); return; }
-  ul.replaceChildren(...r.map((uid) => el('li', {},
-    el('span', { class: 'uid', text: uid }),
-    el('button', { class: 'btn ghost small', text: 'Xóa', onclick: async (e) => {
-      if (!confirm(`Xóa thẻ ${uid}?`)) return;
-      if (await rpc('removeCard', uid, e.currentTarget)) loadCards();
-    } }))));
+  renderCards();
 }
-async function addCard(uid, btn) {
-  const r = await rpc('addCard', uid, btn);
-  if (r) { toast(`Đã thêm thẻ ${r.uid || uid}`); loadCards(); return true; }
-  return false;
+let cardsKey = '';
+function renderCards() {
+  if (!S.cards) { cardsKey = ''; return; }
+  const key = JSON.stringify(S.cards.map((u) => [u, cardName(u)]));
+  if (key === cardsKey) return;
+  cardsKey = key;
+  const ul = $('#cardList');
+  if (!S.cards.length) { ul.replaceChildren(el('li', { class: 'muted', text: 'Chưa có thẻ nào' })); return; }
+  ul.replaceChildren(...S.cards.map((uid) => el('li', {},
+    whoEl(uid, 'Chưa đặt tên'),
+    el('span', { class: 'row' },
+      el('button', { class: 'btn ghost small', text: 'Đổi tên', onclick: () => openCard(uid, false) }),
+      el('button', { class: 'btn ghost small', text: 'Xóa', onclick: async (e) => {
+        const btn = e.currentTarget;
+        if (!confirm(`Xóa thẻ ${cardName(uid) || uid}? Thẻ này sẽ không mở được cổng nữa.`)) return;
+        if (await rpc('removeCard', uid, btn)) loadCards();
+      } })))));
+}
+
+// ---- Tên chủ thẻ ----
+function parseObj(v) {
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return null; } }
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+}
+function cardName(uid) {
+  const m = parseObj(S.server[NAMES_KEY]?.v);
+  return m && Object.hasOwn(m, uid) ? String(m[uid]) : '';
+}
+function whoEl(uid, noName) {
+  const n = cardName(uid);
+  return el('span', { class: 'who' }, el('b', { text: n || noName }), el('small', { class: 'uid', text: uid }));
+}
+async function saveServerAttrs(body) {
+  await api(`/api/plugins/telemetry/DEVICE/${S.dev}/attributes/SERVER_SCOPE`, { method: 'POST', body });
+  for (const [k, v] of Object.entries(body)) S.server[k] = { ts: Date.now(), v };
+  updateAlerts();
+  render();
+}
+async function saveCardName(uid, name) {
+  // Đọc bản mới nhất trước khi ghi, để không xóa mất tên do máy khác vừa đặt
+  const cur = await api(`/api/plugins/telemetry/DEVICE/${S.dev}/values/attributes/SERVER_SCOPE?keys=${NAMES_KEY}`);
+  const m = { ...(parseObj(cur?.[0]?.value) || {}) };
+  if (name) m[uid] = name; else delete m[uid];
+  await saveServerAttrs({ [NAMES_KEY]: m });
+}
+function showErr(sel, msg) { const e = $(sel); e.textContent = msg || ''; e.hidden = !msg; }
+function openCard(uid, isNew) {
+  S.cardEdit = { uid, isNew };
+  setText('#cardTitle', isNew ? 'Thêm thẻ' : 'Đổi tên chủ thẻ');
+  $('#cardName').value = uid ? cardName(uid) : '';
+  $('#cardUid').value = uid || '';
+  $('#cardUid').readOnly = !!uid;
+  showErr('#cardError');
+  $('#cardDialog').showModal();
+}
+async function submitCard(ev) {
+  ev.preventDefault();
+  const { isNew } = S.cardEdit;
+  let uid = $('#cardUid').value.trim();
+  const name = $('#cardName').value.trim();
+  if (!uid) return showErr('#cardError', 'Hãy nhập mã thẻ');
+  if (!name && isNew) return showErr('#cardError', 'Hãy nhập tên để biết ai quẹt thẻ');
+  showErr('#cardError');
+  const btn = $('#cardSave');
+  setBusy(btn, true);
+  try {
+    if (isNew) {
+      const r = await rpc('addCard', uid);
+      if (!r) return showErr('#cardError', $('#toast').textContent);
+      uid = r.uid || uid; // thiết bị trả về mã đã chuẩn hóa
+      loadCards();
+    }
+    try { await saveCardName(uid, name); } catch (e) {
+      const why = e.status === 403 ? 'tài khoản không có quyền' : e.message;
+      if (isNew) { S.cardEdit = { uid, isNew: false }; $('#cardUid').value = uid; $('#cardUid').readOnly = true; }
+      return showErr('#cardError', `${isNew ? 'Thẻ đã thêm nhưng c' : 'C'}hưa lưu được tên: ${why}`);
+    }
+    $('#cardDialog').close();
+    toast(isNew ? `Đã thêm thẻ của ${name}` : 'Đã lưu tên');
+  } finally { setBusy(btn, false); }
+}
+
+// ======================= Lịch sử ra vào =======================
+function parseAccess(ts, raw) {
+  const o = parseObj(raw);
+  if (!o || typeof o.uid !== 'string') return null;
+  // age_ms: lượt quẹt lúc mất mạng được gửi bù, phải lùi về thời điểm quẹt thật
+  return { key: ts, at: ts - (Number(o.age_ms) || 0), uid: o.uid, ok: o.ok === true };
+}
+async function loadAccess() {
+  const dev = S.dev, end = Date.now() + 60000;
+  try {
+    const r = await api(`/api/plugins/telemetry/DEVICE/${dev}/values/timeseries?keys=access_event&startTs=${end - 30 * 86400000}&endTs=${end}&limit=50&agg=NONE&orderBy=DESC&useStrictDataTypes=true`);
+    if (dev !== S.dev) return;
+    S.access = (r.access_event || []).map((p) => parseAccess(Number(p.ts), p.value)).filter(Boolean).sort((a, b) => b.at - a.at);
+    renderAccess();
+  } catch (e) { if (dev === S.dev) setText('#accessStatus', 'Không tải được lịch sử'); }
+}
+function onAccess() {
+  const t = S.tel.access_event;
+  if (!S.primed || !t || t.ts <= S.accessTs) return;
+  S.accessTs = t.ts;
+  const a = parseAccess(t.ts, t.v);
+  if (!a) return;
+  if (!S.access.some((x) => x.key === a.key)) S.access = [a, ...S.access].sort((x, y) => y.at - x.at).slice(0, 50);
+  renderAccess();
+  const who = cardName(a.uid) || `Thẻ ${a.uid}`;
+  const late = Date.now() - a.at > 30000 ? ` lúc ${fmtTime(a.at)}` : '';
+  const msg = a.ok ? `${who} đã quẹt thẻ vào${late}` : cardName(a.uid) ? `Từ chối ${who}: thẻ chưa đăng ký${late}` : `Từ chối thẻ lạ ${a.uid}${late}`;
+  addLog(msg, !a.ok);
+  toast(msg, !a.ok);
+  // Nhiều lượt tới sát nhau (gửi bù) có thể bị gộp -> đọc lại danh sách đầy đủ
+  clearTimeout(S.accessTimer);
+  S.accessTimer = setTimeout(loadAccess, 1500);
+}
+let accessKey = '';
+function renderAccess() {
+  const today = new Date().toDateString();
+  const key = JSON.stringify([S.dev, today, S.access.map((a) => [a.key, cardName(a.uid)])]);
+  if (key === accessKey) return;
+  accessKey = key;
+  $('#accessList').replaceChildren(...S.access.map((a) => el('li', {},
+    el('time', { text: fmtTime(a.at, new Date(a.at).toDateString() !== today) }),
+    whoEl(a.uid, a.ok ? 'Thẻ chưa đặt tên' : 'Thẻ lạ'),
+    el('span', { class: 'badge ' + (a.ok ? '' : 'bad'), text: a.ok ? 'Được vào' : 'Từ chối' }))));
+}
+
+// ======================= Cảnh báo vượt ngưỡng =======================
+// Bật ngay khi chạm ngưỡng, chỉ tắt khi đã lùi hẳn qua khoảng đệm -> không nhấp nháy quanh ngưỡng
+function updateAlerts() {
+  const a = S.alerts, was = { ...a };
+  const t = tv('temperature'), h = tv('humidity'), s = tv('soil_moisture');
+  const on = isOnline();
+  const dht = on && tv('sensor_fault_dht') !== true;
+  const th = Number(cfg('temp_high')), sl = Number(cfg('soil_low')), hl = alertCfg('hum_low'), hh = alertCfg('hum_high');
+  a.temp = dht && typeof t === 'number' && t >= (was.temp ? th - 1 : th);
+  a.soil = on && tv('sensor_fault_soil') !== true && typeof s === 'number' && s < (was.soil ? sl + 3 : sl);
+  a.hum = !dht || typeof h !== 'number' ? false
+    : h < (was.hum === 'low' ? hl + 3 : hl) ? 'low'
+    : h > (was.hum === 'high' ? hh - 3 : hh) ? 'high' : false;
+  if (!S.primed || !on) return;
+  if (a.temp && !was.temp) addLog(`Nhiệt độ cao: ${t} °C`, true);
+  if (a.soil && !was.soil) addLog(`Đất khô: ${s}%`, true);
+  if (a.hum && a.hum !== was.hum) addLog(`Không khí quá ${a.hum === 'low' ? 'khô' : 'ẩm'}: ${h}%`, true);
+}
+
+// ======================= Hộp thoại chỉnh ngưỡng =======================
+function openThr(id) {
+  const t = THRESHOLDS[id];
+  S.thrOpen = id;
+  setText('#thrTitle', t.title);
+  setText('#thrNote', t.note);
+  showErr('#thrError');
+  $('#thrFields').replaceChildren(...t.keys.map((k) => {
+    const c = cfgDef(k);
+    const inp = el('input', { id: 'thr_' + k, type: 'number', inputmode: 'decimal', min: c.min, max: c.max, step: c.step });
+    inp.value = thrVal(k);
+    return el('label', {}, c.label + (c.unit ? ` (${c.unit})` : ''), inp, el('small', { text: `Từ ${c.min} đến ${c.max}` }));
+  }));
+  $('#thrDialog').showModal();
+}
+async function submitThr(ev) {
+  ev.preventDefault();
+  const id = S.thrOpen, all = {}, body = {};
+  for (const k of THRESHOLDS[id].keys) {
+    const c = cfgDef(k), inp = $('#thr_' + k), v = c.k === 'temp_high' ? Number(inp.value) : Math.round(Number(inp.value));
+    if (inp.value === '' || !Number.isFinite(v) || v < c.min || v > c.max) { inp.focus(); return showErr('#thrError', `${c.label}: phải từ ${c.min} đến ${c.max}`); }
+    all[k] = v;
+    if (v !== thrVal(k)) body[k] = v;
+  }
+  if (id === 'soil' && all.soil_low > all.soil_high - SOIL_MIN_GAP) return showErr('#thrError', `Mức ngừng tưới phải cao hơn mức tưới ít nhất ${SOIL_MIN_GAP}%`);
+  if (id === 'hum' && all.hum_low >= all.hum_high - 5) return showErr('#thrError', 'Mức ẩm phải cao hơn mức khô trên 5%');
+  if (!Object.keys(body).length) return $('#thrDialog').close();
+  const btn = $('#thrSave');
+  setBusy(btn, true);
+  try {
+    if (id === 'hum') { await saveServerAttrs(body); toast('Đã lưu ngưỡng cảnh báo'); addLog('Lưu ngưỡng độ ẩm không khí', false, 'ok'); }
+    else await saveShared(body);
+    $('#thrDialog').close();
+  } catch (e) {
+    showErr('#thrError', e.status === 403 ? 'Tài khoản không có quyền sửa' : `Lưu thất bại: ${e.message}`);
+  } finally { setBusy(btn, false); }
 }
 
 // ======================= Cấu hình (Shared Attributes) =======================
+function isPending(k) {
+  const a = S.client['active_' + k]?.v, s = S.shared[k]?.v;
+  return a !== undefined && s !== undefined && a !== s;
+}
+async function saveShared(body) {
+  await api(`/api/plugins/telemetry/DEVICE/${S.dev}/attributes/SHARED_SCOPE`, { method: 'POST', body });
+  for (const [k, v] of Object.entries(body)) S.shared[k] = { ts: Date.now(), v };
+  addLog(`Lưu cấu hình: ${Object.keys(body).map((k) => cfgDef(k).label).join(', ')}`, false, 'ok');
+  toast(isOnline() ? 'Đã lưu – thiết bị áp dụng trong giây lát' : 'Đã lưu – thiết bị sẽ áp dụng khi kết nối lại');
+  render();
+}
 function toInput(c, v) { return c.ms ? +(Number(v) / 1000).toFixed(1) : v; }
 function fromInput(c, input) {
   if (c.bool) return input.checked;
@@ -707,7 +937,7 @@ function fromInput(c, input) {
 function buildCfgForm() {
   const form = $('#cfgForm');
   if (form.childElementCount) return;
-  for (const c of CFG_KEYS) {
+  for (const c of CFG_KEYS.filter((x) => !x.tile)) { // ngưỡng cảm biến chỉnh ở ô tương ứng
     const id = 'cfg_' + c.k;
     const input = c.bool
       ? el('input', { id, type: 'checkbox', role: 'switch' })
@@ -747,11 +977,11 @@ function fillCfgForm(force) {
     }
     const meta = $('.cfg-meta', row);
     const fmt = (v) => (c.bool ? (v ? 'Bật' : 'Tắt') : `${toInput(c, v)}${c.unit ? ' ' + c.unit : ''}`);
-    const isPending = shared !== undefined && active !== undefined && shared !== active;
-    if (isPending) pending++;
-    meta.className = 'cfg-meta' + (isPending ? ' pending' : '');
+    const wait = isPending(c.k);
+    if (wait) pending++;
+    meta.className = 'cfg-meta' + (wait ? ' pending' : '');
     meta.textContent = active === undefined ? `Phạm vi ${c.bool ? '' : `${fmt(c.min)} – ${fmt(c.max)}`}`
-      : isPending ? `Thiết bị đang dùng ${fmt(active)} – chờ áp dụng ${fmt(shared)}`
+      : wait ? `Thiết bị đang dùng ${fmt(active)} – chờ áp dụng ${fmt(shared)}`
       : `Thiết bị đang dùng: ${fmt(active)}`;
   }
   setText('#cfgStatus', pending ? `${pending} thay đổi chờ thiết bị` : '');
@@ -774,17 +1004,12 @@ async function saveCfg(ev) {
     }
     body[k] = v;
   }
-  const lo = body.soil_low ?? Number(cfg('soil_low')), hi = body.soil_high ?? Number(cfg('soil_high'));
-  if (lo > hi - SOIL_MIN_GAP) return toast(`Ngưỡng đất khô (${lo}%) phải nhỏ hơn ngưỡng ngừng tưới (${hi}%) ít nhất ${SOIL_MIN_GAP}%`, true);
   const btn = $('#cfgSave');
   setBusy(btn, true);
   try {
-    await api(`/api/plugins/telemetry/DEVICE/${S.dev}/attributes/SHARED_SCOPE`, { method: 'POST', body });
-    for (const [k, v] of Object.entries(body)) S.shared[k] = { ts: Date.now(), v };
+    await saveShared(body);
     S.dirty.clear();
     fillCfgForm(true);
-    addLog(`Lưu cấu hình: ${Object.keys(body).join(', ')}`, false, 'ok');
-    toast(isOnline() ? 'Đã lưu – thiết bị áp dụng trong giây lát' : 'Đã lưu – thiết bị sẽ áp dụng khi kết nối lại');
   } catch (e) {
     toast(e.status === 403 ? 'Tài khoản không có quyền sửa cấu hình thiết bị' : `Lưu cấu hình thất bại: ${e.message}`, true);
   } finally {
@@ -881,7 +1106,7 @@ function drawChart() {
     let j = i;
     while (j + 1 < pump.length && pump[j + 1][1]) j++;
     const t0 = Math.max(start, pump[i][0]);
-    const t1 = j + 1 < pump.length ? pump[j + 1][0] : Math.min(end, pump[j][0] + (Number(cfg('telemetry_interval_ms')) || 5000));
+    const t1 = j + 1 < pump.length ? pump[j + 1][0] : Math.min(end, pump[j][0] + (Number(cfg('telemetry_interval_ms')) || 3000));
     if (t1 > t0) s.append(svg('rect', { class: 'pump', x: x(t0), y: T, width: Math.max(1.5, x(t1) - x(t0)), height: H - T - B }));
     i = j;
   }
@@ -901,7 +1126,7 @@ function drawChart() {
     s.append(tx);
   }
   // đường dữ liệu, ngắt khi mất dữ liệu lâu
-  const gap = S.chart.agg ? S.chart.agg * 2.5 : Math.max(60000, (Number(cfg('telemetry_interval_ms')) || 5000) * 4);
+  const gap = S.chart.agg ? S.chart.agg * 2.5 : Math.max(60000, (Number(cfg('telemetry_interval_ms')) || 3000) * 4);
   let d = '', area = '', segStart = null, prevT = null, prevX = 0;
   const base = y(lo);
   for (const [t, v] of pts) {
@@ -962,11 +1187,11 @@ function bindUi() {
     rpc(b.dataset.rpc, JSON.parse(b.dataset.params), b);
   });
   $('#cardsReload').addEventListener('click', (e) => loadCards(e.currentTarget));
-  $('#cardForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const inp = $('#cardInput');
-    if (await addCard(inp.value.trim(), e.submitter)) inp.value = '';
-  });
+  $('#cardAdd').addEventListener('click', () => openCard('', true));
+  $('#cardForm').addEventListener('submit', submitCard);
+  $('#thrForm').addEventListener('submit', submitThr);
+  $$('[data-thr]').forEach((b) => b.addEventListener('click', () => openThr(b.dataset.thr)));
+  $$('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
   $('#calibForm').addEventListener('submit', saveCalib);
   $$('[data-take]').forEach((b) => b.addEventListener('click', () => {
     const v = tv('soil_raw');
@@ -978,7 +1203,7 @@ function bindUi() {
   let rz = 0;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(drawChart, 150); });
   // Cập nhật "x giây trước", trạng thái online
-  setInterval(() => { if (S.dev && !$('#appView').hidden) render(); }, 1000);
+  setInterval(() => { if (S.dev && !$('#appView').hidden) { updateAlerts(); render(); } }, 1000);
   // Biểu đồ dạng trung bình (> 6 giờ) tải lại mỗi 5 phút
   setInterval(() => { if (S.dev && S.chart.agg) loadChart(); }, 300000);
   // Quay lại tab sau khi máy ngủ: làm mới dữ liệu
