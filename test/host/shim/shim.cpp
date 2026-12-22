@@ -241,8 +241,8 @@ void stdinReader() {
 void wdtMonitor() {
   while (true) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    const uint32_t now = millis();
     std::lock_guard<std::mutex> l(g_wdtMutex);
+    const uint32_t now = millis();  // đọc SAU khi khóa: nếu không, last có thể > now -> tràn số, báo treo giả
     for (auto& kv : g_wdt) {
       if (now - kv.second.last > g_wdtTimeoutMs) {
         hwPrintf("@hw WDT_TIMEOUT %s (%u ms khong reset)", kv.second.name.c_str(), now - kv.second.last);
