@@ -37,6 +37,7 @@ SmartGarden_STEM/
     ├── WIRING.md                  # Sơ đồ nối dây, phân nguồn 5V/3.3V & lưu ý cầu chia áp MQ-2
     ├── THINGSBOARD_SETUP.md       # Hướng dẫn tạo Device, Widget App, Alarm Rule & Root Rule Chain
     └── TESTING.md                 # Kiểm thử giả lập trên PC + quy trình kiểm thử phần cứng từng giai đoạn
+web/                               # Giao diện web đăng nhập & điều khiển qua ThingsBoard (xem docs/WEB_UI.md)
 test/host/                         # Kiểm thử trên máy tính (không cần ESP32)
     ├── test_core.cpp              # Unit test FSM / cấu hình / thẻ / JSON
     ├── shim/                      # Arduino + FreeRTOS + phần cứng ảo -> chạy NGUYÊN firmware trên Linux

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f7a4d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Smart Garden – Điều khiển</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%231f7a4d'/%3E%3Cpath d='M16 25V14M16 17c-5 0-7-3-7-7 4 0 7 2 7 7zm0-2c0-5 3-7 7-7 0 4-2 7-7 7z' stroke='white' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ ĐĂNG NHẬP ============ -->
+<section id="loginView" class="login-wrap" hidden>
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16"/><path d="M16 25V14M16 17c-5 0-7-3-7-7 4 0 7 2 7 7zm0-2c0-5 3-7 7-7 0 4-2 7-7 7z"/></svg>
+      <div>
+        <h1>Smart Garden</h1>
+        <p class="muted">Đăng nhập bằng tài khoản ThingsBoard</p>
+      </div>
+    </div>
+
+    <label>Email
+      <input id="loginUser" type="email" name="username" autocomplete="username" required placeholder="ban@example.com">
+    </label>
+    <label>Mật khẩu
+      <span class="pw-wrap">
+        <input id="loginPass" type="password" name="password" autocomplete="current-password" required>
+        <button type="button" id="togglePw" class="link-btn" aria-label="Hiện mật khẩu">Hiện</button>
+      </span>
+    </label>
+
+    <details id="advanced">
+      <summary>Máy chủ</summary>
+      <label>Địa chỉ ThingsBoard
+        <input id="loginServer" type="url" required value="https://thingsboard.cloud">
+      </label>
+      <p class="hint">ThingsBoard Cloud: <code>https://thingsboard.cloud</code> (EU: <code>https://eu.thingsboard.cloud</code>). Tự cài: <code>http://IP:8080</code>.</p>
+    </details>
+
+    <label class="check"><input id="loginRemember" type="checkbox" checked> Ghi nhớ đăng nhập trên máy này</label>
+
+    <p id="loginError" class="error" role="alert" hidden></p>
+    <button id="loginBtn" type="submit" class="btn primary block">Đăng nhập</button>
+  </form>
+</section>
+
+<!-- ============ BẢNG ĐIỀU KHIỂN ============ -->
+<div id="appView" hidden>
+  <header class="topbar">
+    <div class="brand small">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16"/><path d="M16 25V14M16 17c-5 0-7-3-7-7 4 0 7 2 7 7zm0-2c0-5 3-7 7-7 0 4-2 7-7 7z"/></svg>
+      <strong>Smart Garden</strong>
+    </div>
+    <select id="deviceSelect" aria-label="Chọn thiết bị"></select>
+    <span id="onlineBadge" class="badge off">Đang tải…</span>
+    <span class="spacer"></span>
+    <span id="userLabel" class="muted user"></span>
+    <button id="logoutBtn" class="btn ghost">Đăng xuất</button>
+  </header>
+
+  <main class="container">
+    <div id="noDevice" class="panel" hidden>
+      <h2>Chưa có thiết bị</h2>
+      <p class="muted">Tài khoản này chưa có thiết bị nào. Tạo thiết bị trên ThingsBoard (xem <code>docs/THINGSBOARD_SETUP.md</code>) hoặc nhờ quản trị viên gán thiết bị cho bạn.</p>
+    </div>
+
+    <div id="dash">
+      <div id="banners"></div>
+
+      <!-- Cảm biến -->
+      <section class="tiles">
+        <div class="tile" id="t-temp"><span class="t-label">Nhiệt độ</span><span class="t-val"><b data-k="temperature">--</b><small>°C</small></span><span class="t-sub" data-sub="temp"></span></div>
+        <div class="tile" id="t-hum"><span class="t-label">Độ ẩm không khí</span><span class="t-val"><b data-k="humidity">--</b><small>%</small></span><span class="t-sub" data-sub="hum"></span></div>
+        <div class="tile" id="t-soil"><span class="t-label">Độ ẩm đất</span><span class="t-val"><b data-k="soil_moisture">--</b><small>%</small></span>
+          <div class="meter" aria-hidden="true"><div class="band" id="soilBand"></div><div class="fill" id="soilFill"></div></div>
+          <span class="t-sub" data-sub="soil"></span></div>
+        <div class="tile" id="t-gas"><span class="t-label">Khí gas (MQ-2)</span><span class="t-val"><b data-k="gas_raw">--</b></span>
+          <div class="meter" aria-hidden="true"><div class="fill" id="gasFill"></div><div class="mark" id="gasMark"></div></div>
+          <span class="t-sub" data-sub="gas"></span></div>
+        <div class="tile" id="t-flame"><span class="t-label">Cảm biến lửa</span><span class="t-val"><b id="flameVal">--</b></span><span class="t-sub" data-sub="flame"></span></div>
+      </section>
+
+      <div class="grid">
+        <!-- Điều khiển -->
+        <section class="panel">
+          <h2>Điều khiển</h2>
+
+          <div class="ctl">
+            <div class="ctl-head"><span>Chế độ</span><span id="modeBadge" class="badge">--</span></div>
+            <div class="seg" role="group" aria-label="Chế độ">
+              <button data-rpc="setAutoMode" data-params="true" id="btnAuto">Tự động</button>
+              <button data-rpc="setAutoMode" data-params="false" id="btnManual">Thủ công</button>
+            </div>
+          </div>
+
+          <div class="ctl">
+            <div class="ctl-head"><span>Máy bơm</span><span id="pumpBadge" class="badge">--</span></div>
+            <p class="muted small" id="pumpReason"></p>
+            <div class="row">
+              <button class="btn primary" data-rpc="setPump" data-params="true" id="btnPumpOn">Bật bơm</button>
+              <button class="btn" data-rpc="setPump" data-params="false" id="btnPumpOff">Tắt bơm</button>
+            </div>
+            <p class="hint" id="pumpHint"></p>
+          </div>
+
+          <div class="ctl">
+            <div class="ctl-head"><span>Cổng</span><span id="gateBadge" class="badge">--</span></div>
+            <p class="muted small" id="gateReason"></p>
+            <div class="row">
+              <button class="btn" data-rpc="setGate" data-params='"OPEN"'>Mở</button>
+              <button class="btn" data-rpc="setGate" data-params='"CLOSE"' id="btnGateClose">Đóng</button>
+              <button class="btn" data-rpc="setGate" data-params='"PULSE"'>Mở rồi tự đóng</button>
+            </div>
+          </div>
+
+          <div class="ctl">
+            <div class="ctl-head"><span>Còi báo động</span><span id="alarmBadge" class="badge">--</span></div>
+            <div class="row">
+              <button class="btn" data-rpc="silenceAlarm" data-params="60">Tắt tiếng 60 s</button>
+              <button class="btn" data-rpc="silenceAlarm" data-params="300">Tắt tiếng 5 phút</button>
+              <button class="btn ghost" data-rpc="silenceAlarm" data-params="false">Bật lại tiếng</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Biểu đồ -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Biểu đồ</h2>
+            <div class="row tight">
+              <select id="chartKey" aria-label="Đại lượng">
+                <option value="soil_moisture">Độ ẩm đất (%)</option>
+                <option value="temperature">Nhiệt độ (°C)</option>
+                <option value="humidity">Độ ẩm KK (%)</option>
+                <option value="gas_raw">Gas (raw)</option>
+              </select>
+              <select id="chartRange" aria-label="Khoảng thời gian">
+                <option value="900000">15 phút</option>
+                <option value="3600000" selected>1 giờ</option>
+                <option value="21600000">6 giờ</option>
+                <option value="86400000">24 giờ</option>
+                <option value="604800000">7 ngày</option>
+              </select>
+            </div>
+          </div>
+          <div id="chart" class="chart"><p class="muted">Đang tải…</p></div>
+          <p class="hint"><span class="legend-pump"></span> vùng tô = bơm đang chạy (khoảng ≤ 6 giờ)</p>
+        </section>
+
+        <!-- Thẻ RFID -->
+        <section class="panel">
+          <div class="panel-head"><h2>Thẻ RFID</h2><button class="btn ghost small" id="cardsReload">Tải lại</button></div>
+          <div id="lastCard" class="last-card" hidden></div>
+          <ul id="cardList" class="list"><li class="muted">Bấm “Tải lại” để đọc danh sách từ thiết bị</li></ul>
+          <form id="cardForm" class="row">
+            <input id="cardInput" placeholder="VD: A3 4F 12 9B" maxlength="40" required aria-label="UID thẻ">
+            <button class="btn primary" type="submit">Thêm thẻ</button>
+          </form>
+          <p class="hint">Tối đa 10 thẻ. Chấp nhận <code>A34F129B</code>, <code>A3:4F:12:9B</code>…</p>
+        </section>
+
+        <!-- Cấu hình -->
+        <section class="panel">
+          <div class="panel-head"><h2>Cấu hình</h2><span class="muted small" id="cfgStatus"></span></div>
+          <form id="cfgForm" class="cfg"></form>
+          <details class="calib">
+            <summary>Hiệu chuẩn cảm biến đất</summary>
+            <p class="hint">Để cảm biến ngoài không khí → bấm “Lấy giá trị hiện tại” cho <b>Khô</b>. Nhúng vào nước → làm tương tự cho <b>Ướt</b>. Đợi vài giây sau mỗi lần di chuyển cảm biến. Giá trị raw hiện tại: <b data-k="soil_raw">--</b></p>
+            <form id="calibForm" class="calib-grid">
+              <label>Khô (raw)<input id="calDry" type="number" min="0" max="4095" required></label>
+              <button type="button" class="btn small" data-take="calDry">Lấy giá trị hiện tại</button>
+              <label>Ướt (raw)<input id="calWet" type="number" min="0" max="4095" required></label>
+              <button type="button" class="btn small" data-take="calWet">Lấy giá trị hiện tại</button>
+              <button type="submit" class="btn primary">Lưu hiệu chuẩn</button>
+            </form>
+          </details>
+        </section>
+
+        <!-- Nhật ký -->
+        <section class="panel">
+          <h2>Nhật ký</h2>
+          <ul id="log" class="log"></ul>
+        </section>
+
+        <!-- Thiết bị -->
+        <section class="panel">
+          <h2>Thông tin thiết bị</h2>
+          <dl id="devInfo" class="info"></dl>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
