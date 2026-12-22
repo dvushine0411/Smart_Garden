@@ -1,0 +1,6 @@
+.pio/
+.vscode/
+include/secrets.h
+test/host/build/
+__pycache__/
+*.pyc

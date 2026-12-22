@@ -1,0 +1,145 @@
+// =============================================================================
+//  config.h — Toàn bộ chân GPIO, feature flags và hằng số mặc định
+//  Board: ESP32 Dev Module (esp32dev) — cũng tương thích esp32doit-devkit-v1
+// =============================================================================
+#pragma once
+
+#define FW_VERSION "1.1.0"
+
+// -----------------------------------------------------------------------------
+// FEATURE FLAGS (có thể ghi đè bằng build_flags trong platformio.ini: -DENABLE_CLOUD=0)
+// -----------------------------------------------------------------------------
+#ifndef ENABLE_CLOUD
+#define ENABLE_CLOUD 1            // 0 = chạy offline thuần (test phần cứng)
+#endif
+#ifndef ENABLE_OLED
+#define ENABLE_OLED 0             // 1 = bật màn hình SSD1306 0.96" I2C
+#endif
+#ifndef ENABLE_GAS_SENSOR
+#define ENABLE_GAS_SENSOR 1       // 0 = bỏ qua MQ-2 (chưa lắp)
+#endif
+#ifndef ENABLE_FLAME_SENSOR
+#define ENABLE_FLAME_SENSOR 1     // 0 = bỏ qua cảm biến lửa (chưa lắp)
+#endif
+#ifndef ENABLE_SIM_COMMANDS
+#define ENABLE_SIM_COMMANDS 1     // 1 = cho phép lệnh "sim ..." trên Serial để giả lập cảm biến
+#endif
+
+// Loại DHT: DHT22 hoặc DHT11 (hằng số lấy từ thư viện Adafruit DHT: DHT11=11, DHT22=22)
+#ifndef DHT_TYPE
+#define DHT_TYPE DHT22
+#endif
+
+#ifndef RELAY_ACTIVE_LOW
+#define RELAY_ACTIVE_LOW 1        // Module relay kích mức thấp (phổ biến)
+#endif
+#ifndef FLAME_ACTIVE_LOW
+#define FLAME_ACTIVE_LOW 1        // DOUT cảm biến lửa = LOW khi thấy lửa
+#endif
+#ifndef MQ2_USE_ANALOG
+#define MQ2_USE_ANALOG 1          // 0 = chỉ dùng chân số DOUT của MQ-2
+#endif
+#ifndef MQ2_DOUT_ACTIVE_LOW
+#define MQ2_DOUT_ACTIVE_LOW 1     // DOUT MQ-2 (LM393) = LOW khi vượt ngưỡng biến trở
+#endif
+#ifndef BUZZER_ACTIVE_LOW
+#define BUZZER_ACTIVE_LOW 0       // Đặt 1 nếu dùng module còi "Low Level Trigger"
+#endif
+#ifndef SERVO_DETACH_WHEN_IDLE
+#define SERVO_DETACH_WHEN_IDLE 0  // 1 = nhả xung servo khi đứng yên (bớt rung/hú, tiết kiệm điện)
+#endif
+#ifndef WIFI_LOW_LATENCY
+#define WIFI_LOW_LATENCY 1        // 1 = tắt modem-sleep để RPC phản hồi nhanh (tốn ~+30–40 mA)
+#endif
+
+// -----------------------------------------------------------------------------
+// BẢNG CHÂN GPIO (không dùng strapping 0/2/12/15, không dùng 6–11 (flash),
+// giữ TX0/RX0 = 1/3 cho Serial, analog chỉ dùng ADC1 vì ADC2 xung đột Wi-Fi)
+// -----------------------------------------------------------------------------
+#define PIN_DHT          4
+#define PIN_SOIL_ADC     34   // ADC1_CH6, input-only
+#define PIN_MQ2_ADC      35   // ADC1_CH7, input-only — BẮT BUỘC qua cầu chia áp
+#define PIN_MQ2_DOUT     32
+#define PIN_FLAME_DOUT   33
+#define PIN_RFID_SS      5    // VSPI SS (GPIO5 là chân strapping "mềm", RC522 không kéo xuống nên an toàn)
+#define PIN_RFID_SCK     18
+#define PIN_RFID_MISO    19
+#define PIN_RFID_MOSI    23
+#define PIN_RFID_RST     27
+#define PIN_PUMP_RELAY   26
+#define PIN_SERVO        13
+#define PIN_BUZZER       25
+#define PIN_OLED_SDA     21
+#define PIN_OLED_SCL     22
+#define OLED_I2C_ADDR    0x3C
+
+// -----------------------------------------------------------------------------
+// SERVO CỔNG
+// -----------------------------------------------------------------------------
+#define SERVO_ANGLE_CLOSED      0
+#define SERVO_ANGLE_OPEN        90
+#define SERVO_MIN_US            500
+#define SERVO_MAX_US            2400
+#define SERVO_STEP_DEG          10    // Bước quay mỗi chu kỳ 50 ms -> 90° trong ~450 ms (giảm dòng khởi động, tránh sụt áp)
+#define SERVO_DETACH_IDLE_MS    1500
+
+// -----------------------------------------------------------------------------
+// FREERTOS
+// -----------------------------------------------------------------------------
+#define SAFETY_TASK_PERIOD_MS   50
+#define ENV_TASK_PERIOD_MS      200
+#define CLOUD_TASK_PERIOD_MS    100
+#define SAFETY_TASK_STACK       4096
+#define ENV_TASK_STACK          6144
+#define CLOUD_TASK_STACK        8192
+#define SAFETY_TASK_PRIO        3
+#define ENV_TASK_PRIO           2
+#define CLOUD_TASK_PRIO         1
+#define CONTROL_QUEUE_LEN       16
+#define RESULT_QUEUE_LEN        8
+#define TASK_WDT_TIMEOUT_S      10    // Task Watchdog: Task_Safety/Task_Env treo > 10 s -> reset chip (bơm tắt)
+
+// -----------------------------------------------------------------------------
+// CẢM BIẾN
+// -----------------------------------------------------------------------------
+#define DHT_READ_INTERVAL_MS    2500  // An toàn cho cả DHT11 (1 s) và DHT22 (2 s)
+#define DHT_FAULT_AFTER_FAILS   3     // 3 lần đọc lỗi liên tiếp -> sensor_fault_dht
+#define SOIL_READ_INTERVAL_MS   2000
+#define SOIL_SAMPLES            15    // Lấy trung vị 15 mẫu
+#define SOIL_RAW_MIN_VALID      50    // Dưới mức này = chập GND / đứt dây
+#define SOIL_RAW_MAX_VALID      4050  // Trên mức này = bão hòa / chưa cắm cảm biến
+#define SOIL_MAX_SPREAD         400   // Độ phân tán (P80-P20) lớn = chân ADC thả nổi
+#define SOIL_FAULT_AFTER_FAILS  2
+#define SOIL_CALIB_MIN_DIFF     200   // |dry - wet| tối thiểu để hiệu chuẩn hợp lệ
+#define DEBOUNCE_SAMPLES        3     // Flame / Gas: 3 mẫu liên tiếp (50 ms/mẫu)
+#define GAS_SAMPLES_AVG         4
+#define GAS_HYSTERESIS          100   // Gas tắt báo khi < threshold - 100 (chống nhấp nháy)
+#define GAS_WARMUP_MS           20000 // Bỏ qua MQ-2 20 s đầu sau khi cấp nguồn
+
+// -----------------------------------------------------------------------------
+// LOGIC ĐIỀU KHIỂN
+// -----------------------------------------------------------------------------
+#define EMERGENCY_EXIT_HOLD_MS  3000  // Phải an toàn liên tục 3 s mới thoát khẩn cấp
+#define DEFAULT_SILENCE_S       60
+#define DRY_RUN_MAX_CYCLES      3     // 3 chu kỳ chạm max_pump_run_ms mà đất không ẩm lên -> FAULT_LOCK (0 = tắt)
+#define DRY_RUN_MIN_RISE_PCT    3     // Độ ẩm phải tăng >= 3% mỗi chu kỳ bơm
+#define PUMP_HARD_LIMIT_MS      130000UL // Chốt chặn cuối (độc lập control_engine) — lớn hơn mọi timeout cấu hình
+#define RFID_REPEAT_GUARD_MS    2000  // Bỏ qua cùng 1 thẻ quẹt lặp trong 2 s
+#define RFID_HEALTH_CHECK_MS    10000 // Kiểm tra RC522 còn sống mỗi 10 s, tự khởi tạo lại nếu treo
+#define RFID_MAX_CARDS          10
+#define TELEMETRY_MIN_GAP_MS    250   // Gom các sự kiện dồn dập thành 1 bản tin
+#define PERSIST_DELAY_MS        500   // Gom nhiều thay đổi cấu hình thành 1 lần ghi NVS
+
+// UID mặc định nạp vào whitelist lần đầu (NVS trống). Thêm thẻ thật bằng "card add-last".
+#define RFID_DEFAULT_UIDS { "A3 4F 12 9B" }
+
+// -----------------------------------------------------------------------------
+// MẠNG / MQTT
+// -----------------------------------------------------------------------------
+#define MQTT_BUFFER_SIZE        1536  // >= 1024 theo yêu cầu; dư cho getSystemState
+#define MQTT_MAX_PAYLOAD        (MQTT_BUFFER_SIZE - 96)  // chừa header MQTT + topic
+#define MQTT_KEEPALIVE_S        30
+#define MQTT_SOCKET_TIMEOUT_S   5
+#define MQTT_RETRY_MS           5000  // Backoff kết nối lại MQTT
+#define WIFI_RETRY_MS           20000 // Gọi lại WiFi.begin nếu mất kết nối quá lâu
+#define CLIENT_ATTR_REFRESH_MS  60000 // Gửi lại client attributes (ip, rssi, heap) định kỳ
