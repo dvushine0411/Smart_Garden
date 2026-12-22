@@ -13,6 +13,8 @@ constexpr uint8_t BUZ_OFF = BUZZER_ACTIVE_LOW ? HIGH : LOW;
 
 portMUX_TYPE pumpMux = portMUX_INITIALIZER_UNLOCKED;
 bool pumpOn = false;
+bool pumpRelayPhysicalOn = false;
+uint32_t pumpPulseSince = 0;
 bool hardTripped = false;
 uint32_t pumpOnSince = 0;
 
@@ -21,33 +23,45 @@ bool servoAttached = false;
 int curAngle = SERVO_ANGLE_CLOSED;
 uint32_t lastMoveMs = 0;
 
-// ---- Còi: mỗi mẫu là dãy thời lượng [bật, tắt, bật, tắt...] (ms) ----
-const uint16_t PAT_BEEP1[] = {120};
-const uint16_t PAT_BEEP2[] = {80, 80, 80};
-const uint16_t PAT_BEEP3[] = {100, 100, 100, 100, 100};
-const uint16_t PAT_SIREN[] = {350, 150};   // lặp vô hạn khi khẩn cấp
+// ---- Còi: mở cửa kêu 3 nốt "ting ting ting" cao dần rồi tắt; khẩn cấp kêu liền 3s rồi tắt ----
+const uint16_t PAT_OPEN_DUR[]  = {110, 70, 110, 70, 110};
+const uint16_t PAT_OPEN_FREQ[] = {2000, 0, 2500, 0, 3000};
 
-const uint16_t* curPat = nullptr;
+const uint16_t* curDur = nullptr;
+const uint16_t* curFreq = nullptr;
 uint8_t curLen = 0;
 uint8_t step = 0;
 uint32_t stepStart = 0;
-bool loopPat = false;
 uint32_t lastSeq = 0;
+bool prevSiren = false;
+bool alarmBeeping = false;
+uint32_t alarmStartMs = 0;
 bool buzLevelOn = false;
+uint16_t buzCurFreq = 0;
 
-void buzzerWrite(bool on) {
-  if (on == buzLevelOn) return;
+void buzzerWrite(bool on, uint16_t freq = 2500) {
+  if (on == buzLevelOn && (!on || freq == buzCurFreq)) return;
   buzLevelOn = on;
+  buzCurFreq = on ? freq : 0;
+#if PASSIVE_BUZZER && defined(ESP32)
+  if (on) {
+    tone(PIN_BUZZER, freq);
+  } else {
+    noTone(PIN_BUZZER);
+    digitalWrite(PIN_BUZZER, BUZ_OFF);
+  }
+#else
   digitalWrite(PIN_BUZZER, on ? BUZ_ON : BUZ_OFF);
+#endif
 }
 
-void startPattern(const uint16_t* p, uint8_t len, bool loop, uint32_t now) {
-  curPat = p;
+void startMelody(const uint16_t* dur, const uint16_t* freq, uint8_t len, uint32_t now) {
+  curDur = dur;
+  curFreq = freq;
   curLen = len;
   step = 0;
   stepStart = now;
-  loopPat = loop;
-  buzzerWrite(true);
+  buzzerWrite(freq[0] > 0, freq[0]);
 }
 
 void attachServo() {
@@ -69,8 +83,8 @@ void beginEarly() {
 }
 
 void begin() {
-  // ESP32Servo dùng LEDC; còi dùng digitalWrite (không tone()) nên không tranh timer
-  ESP32PWM::allocateTimer(0);
+  // Dùng timer 1 cho Servo để tránh trùng timer 0 của tone() trên ESP32
+  ESP32PWM::allocateTimer(1);
   attachServo();
   servo.write(SERVO_ANGLE_CLOSED);
   curAngle = SERVO_ANGLE_CLOSED;
@@ -78,17 +92,25 @@ void begin() {
 }
 
 void setPump(bool on, uint32_t now) {
-  bool changed = false;
+  bool relayChange = false;
+  bool relayTarget = false;
   portENTER_CRITICAL(&pumpMux);
   if (!on) hardTripped = false;                 // lệnh TẮT xóa chốt
   if (on && hardTripped) on = false;            // đã bị chốt chặn cứng: chờ lệnh TẮT rồi BẬT lại
   if (on != pumpOn) {
     pumpOn = on;
-    if (on) pumpOnSince = now;
-    changed = true;
+    if (on) {
+      pumpOnSince = now;
+      pumpPulseSince = now;
+      pumpRelayPhysicalOn = true;
+    } else {
+      pumpRelayPhysicalOn = false;
+    }
+    relayChange = true;
+    relayTarget = pumpRelayPhysicalOn;
   }
   portEXIT_CRITICAL(&pumpMux);
-  if (changed) digitalWrite(PIN_PUMP_RELAY, on ? RELAY_ON : RELAY_OFF);
+  if (relayChange) digitalWrite(PIN_PUMP_RELAY, relayTarget ? RELAY_ON : RELAY_OFF);
 }
 
 bool pumpIsOn() {
@@ -107,15 +129,29 @@ bool pumpHardTripped() {
 
 void pumpHardLimitCheck(uint32_t now) {
   bool trip = false;
+  bool relayChange = false;
+  bool relayTarget = false;
   portENTER_CRITICAL(&pumpMux);
   if (pumpOn && (now - pumpOnSince) >= PUMP_HARD_LIMIT_MS) {
     pumpOn = false;
+    pumpRelayPhysicalOn = false;
     hardTripped = true;
     trip = true;
+    relayChange = true;
+    relayTarget = false;
+  } else if (pumpOn) {
+    // Chế độ bơm chậm: chạy PUMP_PULSE_ON_MS (1s), nghỉ PUMP_PULSE_OFF_MS (4s)
+    const uint32_t dur = pumpRelayPhysicalOn ? PUMP_PULSE_ON_MS : PUMP_PULSE_OFF_MS;
+    if ((now - pumpPulseSince) >= dur) {
+      pumpRelayPhysicalOn = !pumpRelayPhysicalOn;
+      pumpPulseSince = now;
+      relayChange = true;
+      relayTarget = pumpRelayPhysicalOn;
+    }
   }
   portEXIT_CRITICAL(&pumpMux);
+  if (relayChange) digitalWrite(PIN_PUMP_RELAY, relayTarget ? RELAY_ON : RELAY_OFF);
   if (trip) {
-    digitalWrite(PIN_PUMP_RELAY, RELAY_OFF);
     logf("ACT", "CHOT CHAN CUNG: bom chay qua %lu ms -> cuong buc TAT", (unsigned long)PUMP_HARD_LIMIT_MS);
   }
 }
@@ -141,32 +177,43 @@ void updateGate(GateState target, uint32_t now) {
 int servoAngle() { return curAngle; }
 
 void updateBuzzer(uint32_t now, bool siren, uint32_t beepSeq, BuzzerPattern pattern) {
-  // Còi khẩn cấp ưu tiên cao nhất
-  if (siren) {
-    if (curPat != PAT_SIREN) startPattern(PAT_SIREN, 2, true, now);
-    lastSeq = beepSeq;   // bỏ qua bíp ngắn khi đang hú
-  } else {
-    if (curPat == PAT_SIREN) { curPat = nullptr; buzzerWrite(false); }
-    if (beepSeq != lastSeq) {
-      lastSeq = beepSeq;
-      switch (pattern) {
-        case BuzzerPattern::BEEP_1: startPattern(PAT_BEEP1, 1, false, now); break;
-        case BuzzerPattern::BEEP_2: startPattern(PAT_BEEP2, 3, false, now); break;
-        case BuzzerPattern::BEEP_3: startPattern(PAT_BEEP3, 5, false, now); break;
-        default: break;
-      }
+  // 1. Khẩn cấp (lửa/gas): kêu liền 1 lúc ALARM_BUZZER_DURATION_MS (3 giây) rồi tự tắt
+  if (siren && !prevSiren) {
+    alarmBeeping = true;
+    alarmStartMs = now;
+    curDur = nullptr;
+    buzzerWrite(true, 2500);
+  }
+  prevSiren = siren;
+
+  if (alarmBeeping) {
+    lastSeq = beepSeq; // bỏ qua bíp cửa trong lúc đang báo khẩn cấp
+    if ((now - alarmStartMs) >= ALARM_BUZZER_DURATION_MS) {
+      alarmBeeping = false;
+      buzzerWrite(false);
+    }
+    return;
+  }
+
+  // 2. Mở cửa bằng RFID: chỉ kêu 3 nốt "ting ting ting" rồi tắt luôn
+  if (beepSeq != lastSeq) {
+    lastSeq = beepSeq;
+    if (pattern == BuzzerPattern::BEEP_1) {
+      startMelody(PAT_OPEN_DUR, PAT_OPEN_FREQ, 5, now);
     }
   }
-  if (!curPat) { buzzerWrite(false); return; }
-  // Tiến các bước theo thời gian (không chặn)
-  while ((now - stepStart) >= curPat[step]) {
-    stepStart += curPat[step];
+
+  if (!curDur) { buzzerWrite(false); return; }
+  while ((now - stepStart) >= curDur[step]) {
+    stepStart += curDur[step];
     step++;
     if (step >= curLen) {
-      if (loopPat) step = 0;
-      else { curPat = nullptr; buzzerWrite(false); return; }
+      curDur = nullptr;
+      curFreq = nullptr;
+      buzzerWrite(false);
+      return;
     }
-    buzzerWrite((step % 2) == 0);
+    buzzerWrite(curFreq[step] > 0, curFreq[step]);
   }
 }
 

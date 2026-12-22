@@ -1,6 +1,7 @@
 .pio/
 .vscode/
 include/secrets.h
+Smart_Garden_Arduino/secrets.h
 test/host/build/
 __pycache__/
 *.pyc

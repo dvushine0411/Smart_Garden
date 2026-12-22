@@ -12,9 +12,6 @@
 #ifndef ENABLE_CLOUD
 #define ENABLE_CLOUD 1            // 0 = chạy offline thuần (test phần cứng)
 #endif
-#ifndef ENABLE_OLED
-#define ENABLE_OLED 0             // 1 = bật màn hình SSD1306 0.96" I2C
-#endif
 #ifndef ENABLE_GAS_SENSOR
 #define ENABLE_GAS_SENSOR 1       // 0 = bỏ qua MQ-2 (chưa lắp)
 #endif
@@ -27,20 +24,23 @@
 
 // Loại DHT: DHT22 hoặc DHT11 (hằng số lấy từ thư viện Adafruit DHT: DHT11=11, DHT22=22)
 #ifndef DHT_TYPE
-#define DHT_TYPE DHT22
+#define DHT_TYPE DHT11
 #endif
 
 #ifndef RELAY_ACTIVE_LOW
-#define RELAY_ACTIVE_LOW 1        // Module relay kích mức thấp (phổ biến)
+#define RELAY_ACTIVE_LOW 0        // Relay mạch của bạn kích mức HIGH
 #endif
 #ifndef FLAME_ACTIVE_LOW
 #define FLAME_ACTIVE_LOW 1        // DOUT cảm biến lửa = LOW khi thấy lửa
 #endif
 #ifndef MQ2_USE_ANALOG
-#define MQ2_USE_ANALOG 1          // 0 = chỉ dùng chân số DOUT của MQ-2
+#define MQ2_USE_ANALOG 0          // 0 = dùng chân số D0 của cảm biến gas (không cần cầu chia áp)
 #endif
 #ifndef MQ2_DOUT_ACTIVE_LOW
-#define MQ2_DOUT_ACTIVE_LOW 1     // DOUT MQ-2 (LM393) = LOW khi vượt ngưỡng biến trở
+#define MQ2_DOUT_ACTIVE_LOW 0     // D0 cảm biến gas mạch của bạn xuất HIGH khi có gas
+#endif
+#ifndef PASSIVE_BUZZER
+#define PASSIVE_BUZZER 1          // 1 = còi thụ động (phát sóng tone() cho to), 0 = còi chủ động (HIGH/LOW)
 #endif
 #ifndef BUZZER_ACTIVE_LOW
 #define BUZZER_ACTIVE_LOW 0       // Đặt 1 nếu dùng module còi "Low Level Trigger"
@@ -56,22 +56,19 @@
 // BẢNG CHÂN GPIO (không dùng strapping 0/2/12/15, không dùng 6–11 (flash),
 // giữ TX0/RX0 = 1/3 cho Serial, analog chỉ dùng ADC1 vì ADC2 xung đột Wi-Fi)
 // -----------------------------------------------------------------------------
-#define PIN_DHT          4
+#define PIN_DHT          33
 #define PIN_SOIL_ADC     34   // ADC1_CH6, input-only
-#define PIN_MQ2_ADC      35   // ADC1_CH7, input-only — BẮT BUỘC qua cầu chia áp
-#define PIN_MQ2_DOUT     32
-#define PIN_FLAME_DOUT   33
-#define PIN_RFID_SS      5    // VSPI SS (GPIO5 là chân strapping "mềm", RC522 không kéo xuống nên an toàn)
+#define PIN_MQ2_ADC      35   // ADC1_CH7, input-only
+#define PIN_MQ2_DOUT     35   // Cảm biến gas D0 nối vào GPIO 35
+#define PIN_FLAME_DOUT   32   // Cảm biến lửa D0 nối vào GPIO 32
+#define PIN_RFID_SS      5    // VSPI SS
 #define PIN_RFID_SCK     18
 #define PIN_RFID_MISO    19
 #define PIN_RFID_MOSI    23
-#define PIN_RFID_RST     27
+#define PIN_RFID_RST     17
 #define PIN_PUMP_RELAY   26
-#define PIN_SERVO        13
-#define PIN_BUZZER       25
-#define PIN_OLED_SDA     21
-#define PIN_OLED_SCL     22
-#define OLED_I2C_ADDR    0x3C
+#define PIN_SERVO        27
+#define PIN_BUZZER       14
 
 // -----------------------------------------------------------------------------
 // SERVO CỔNG
@@ -106,22 +103,25 @@
 #define DHT_FAULT_AFTER_FAILS   3     // 3 lần đọc lỗi liên tiếp -> sensor_fault_dht
 #define SOIL_READ_INTERVAL_MS   2000
 #define SOIL_SAMPLES            15    // Lấy trung vị 15 mẫu
-#define SOIL_RAW_MIN_VALID      50    // Dưới mức này = chập GND / đứt dây
-#define SOIL_RAW_MAX_VALID      4050  // Trên mức này = bão hòa / chưa cắm cảm biến
-#define SOIL_MAX_SPREAD         400   // Độ phân tán (P80-P20) lớn = chân ADC thả nổi
+#define SOIL_RAW_MIN_VALID      0     // Cho phép đọc sát 0 khi đất rất ướt
+#define SOIL_RAW_MAX_VALID      4095  // Cho phép đọc tới 4095 khi đất rất khô (tránh báo lỗi giả FAULT_LOCK)
+#define SOIL_MAX_SPREAD         600   // Độ phân tán (P80-P20)
 #define SOIL_FAULT_AFTER_FAILS  2
 #define SOIL_CALIB_MIN_DIFF     200   // |dry - wet| tối thiểu để hiệu chuẩn hợp lệ
 #define DEBOUNCE_SAMPLES        3     // Flame / Gas: 3 mẫu liên tiếp (50 ms/mẫu)
 #define GAS_SAMPLES_AVG         4
 #define GAS_HYSTERESIS          100   // Gas tắt báo khi < threshold - 100 (chống nhấp nháy)
-#define GAS_WARMUP_MS           20000 // Bỏ qua MQ-2 20 s đầu sau khi cấp nguồn
+#define GAS_WARMUP_MS           3000  // Chờ 3 s đầu sau khi cấp nguồn cho cảm biến gas ổn định
 
 // -----------------------------------------------------------------------------
 // LOGIC ĐIỀU KHIỂN
 // -----------------------------------------------------------------------------
-#define EMERGENCY_EXIT_HOLD_MS  3000  // Phải an toàn liên tục 3 s mới thoát khẩn cấp
+#define EMERGENCY_EXIT_HOLD_MS   3000  // Phải an toàn liên tục 3 s mới thoát khẩn cấp
+#define ALARM_BUZZER_DURATION_MS 3000  // Có lửa hoặc gas -> còi kêu liền 1 lúc 3 giây rồi tắt
+#define PUMP_PULSE_ON_MS         1000  // Chế độ bơm chậm: chạy 1 giây
+#define PUMP_PULSE_OFF_MS        4000  // Nghỉ 4 giây rồi mới bơm đợt tiếp theo
 #define DEFAULT_SILENCE_S       60
-#define DRY_RUN_MAX_CYCLES      3     // 3 chu kỳ chạm max_pump_run_ms mà đất không ẩm lên -> FAULT_LOCK (0 = tắt)
+#define DRY_RUN_MAX_CYCLES      0     // 0 = tắt khóa FAULT_LOCK khi test bơm khô
 #define DRY_RUN_MIN_RISE_PCT    3     // Độ ẩm phải tăng >= 3% mỗi chu kỳ bơm
 #define PUMP_HARD_LIMIT_MS      130000UL // Chốt chặn cuối (độc lập control_engine) — lớn hơn mọi timeout cấu hình
 #define RFID_REPEAT_GUARD_MS    2000  // Bỏ qua cùng 1 thẻ quẹt lặp trong 2 s
@@ -132,8 +132,8 @@
 #define TELEMETRY_MIN_GAP_MS    250   // Gom các sự kiện dồn dập thành 1 bản tin
 #define PERSIST_DELAY_MS        500   // Gom nhiều thay đổi cấu hình thành 1 lần ghi NVS
 
-// UID mặc định nạp vào whitelist lần đầu (NVS trống). Thêm thẻ thật bằng "card add-last".
-#define RFID_DEFAULT_UIDS { "A3 4F 12 9B" }
+// UID mặc định nạp vào whitelist lần đầu (NVS trống): 0x09, 0x9B, 0xEC, 0x59
+#define RFID_DEFAULT_UIDS { "09 9B EC 59" }
 
 // -----------------------------------------------------------------------------
 // MẠNG / MQTT

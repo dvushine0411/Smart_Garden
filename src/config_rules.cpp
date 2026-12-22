@@ -6,21 +6,24 @@
 namespace {
 
 // Bảng khóa: tên, kiểu, min, max, mặc định, có thuộc Shared Attributes không
+// Với soil_adc_dry=3500, soil_adc_wet=1500:
+//   soil_low  = 35% <-> ADC = 2800 (bắt đầu bơm chậm)
+//   soil_high = 65% <-> ADC = 2200 (đủ ẩm -> dừng bơm)
 const ConfigKeyInfo KEYS[CONFIG_KEY_COUNT] = {
   {ConfigKey::AUTO_MODE,                   "auto_mode",                   KeyKind::BOOL,  0,     1,     1,     true},
-  {ConfigKey::SOIL_LOW,                    "soil_low",                    KeyKind::INT,   0,     90,    40,    true},
+  {ConfigKey::SOIL_LOW,                    "soil_low",                    KeyKind::INT,   0,     90,    35,    true},
   {ConfigKey::SOIL_HIGH,                   "soil_high",                   KeyKind::INT,   10,    100,   65,    true},
   {ConfigKey::TEMP_HIGH,                   "temp_high",                   KeyKind::FLOAT, 15.0f, 60.0f, 35.0f, true},
   {ConfigKey::GAS_THRESHOLD,               "gas_threshold",               KeyKind::INT,   200,   4000,  1800,  true},
-  {ConfigKey::GATE_AUTO_CLOSE_MS,          "gate_auto_close_ms",          KeyKind::INT,   1000,  30000, 4000,  true},
-  {ConfigKey::MAX_PUMP_RUN_MS,             "max_pump_run_ms",             KeyKind::INT,   2000,  60000, 15000, true},
-  {ConfigKey::PUMP_COOLDOWN_MS,            "pump_cooldown_ms",            KeyKind::INT,   1000,  60000, 10000, true},
+  {ConfigKey::GATE_AUTO_CLOSE_MS,          "gate_auto_close_ms",          KeyKind::INT,   1000,  30000, 3000,  true},
+  {ConfigKey::MAX_PUMP_RUN_MS,             "max_pump_run_ms",             KeyKind::INT,   2000,  60000, 60000, true},
+  {ConfigKey::PUMP_COOLDOWN_MS,            "pump_cooldown_ms",            KeyKind::INT,   1000,  60000, 1000,  true},
   {ConfigKey::SAFETY_PUMP_ON_FIRE,         "safety_pump_on_fire",         KeyKind::BOOL,  0,     1,     0,     true},
-  {ConfigKey::AUTO_OPEN_GATE_ON_EMERGENCY, "auto_open_gate_on_emergency", KeyKind::BOOL,  0,     1,     1,     true},
+  {ConfigKey::AUTO_OPEN_GATE_ON_EMERGENCY, "auto_open_gate_on_emergency", KeyKind::BOOL,  0,     1,     0,     true},
   {ConfigKey::MANUAL_PUMP_TIMEOUT_MS,      "manual_pump_timeout_ms",      KeyKind::INT,   2000,  120000,30000, true},
   {ConfigKey::TELEMETRY_INTERVAL_MS,       "telemetry_interval_ms",       KeyKind::INT,   2000,  60000, 3000,  true},
-  {ConfigKey::SOIL_ADC_DRY,                "soil_adc_dry",                KeyKind::INT,   0,     4095,  3200,  false},
-  {ConfigKey::SOIL_ADC_WET,                "soil_adc_wet",                KeyKind::INT,   0,     4095,  1400,  false},
+  {ConfigKey::SOIL_ADC_DRY,                "soil_adc_dry",                KeyKind::INT,   0,     4095,  3500,  false},
+  {ConfigKey::SOIL_ADC_WET,                "soil_adc_wet",                KeyKind::INT,   0,     4095,  1500,  false},
 };
 
 constexpr int SOIL_MIN_GAP = 6;   // soil_low <= soil_high - 6  <=>  soil_low < soil_high - 5

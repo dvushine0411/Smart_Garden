@@ -15,8 +15,8 @@ bool opened = false;
 constexpr const char* NS = "garden";
 constexpr uint32_t MAGIC = 0x53474431;   // "SGD1"
 // Tăng version khi đổi cấu trúc struct -> dữ liệu cũ tự bị bỏ qua
-constexpr uint16_t VER_CONFIG = 2;
-constexpr uint16_t VER_CARDS = 1;
+constexpr uint16_t VER_CONFIG = 3;
+constexpr uint16_t VER_CARDS = 2;
 constexpr uint16_t VER_SHADOW = 2;
 
 struct Header {

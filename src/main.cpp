@@ -15,7 +15,6 @@
 #include "actuator_manager.h"
 #include "rfid_manager.h"
 #include "mqtt_manager.h"
-#include "display_manager.h"
 #include "serial_cli.h"
 #include <math.h>
 
@@ -121,9 +120,8 @@ void envPeriodic(uint32_t now) {
   }
   actuators::setPump(pump, now);
 
-  // 4. NVS, OLED
+  // 4. NVS
   persistIfDue(now);
-  display::update(now);
   if (dirty) notifyCloud();
 }
 
@@ -239,7 +237,6 @@ void setup() {
   actuators::begin();
   sensors::begin();
   rfid::begin();
-  display::begin();
   wdtSetup();
 
   logf("BOOT", "auto_mode=%s soil=%ld..%ld%% temp_high=%.1f gas=%ld | %d the | Cloud=%s",

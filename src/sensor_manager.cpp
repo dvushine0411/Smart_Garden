@@ -77,7 +77,8 @@ void begin() {
   // Kéo về mức "an toàn" khi chân hở (chưa lắp/tuột dây) -> không báo cháy/gas giả
   pinMode(PIN_FLAME_DOUT, FLAME_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
 #if ENABLE_GAS_SENSOR && !MQ2_USE_ANALOG
-  pinMode(PIN_MQ2_DOUT, MQ2_DOUT_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN);
+  // GPIO 34..39 là chân input-only trên ESP32 (không có pull-up/pull-down nội)
+  pinMode(PIN_MQ2_DOUT, (PIN_MQ2_DOUT >= 34) ? INPUT : (MQ2_DOUT_ACTIVE_LOW ? INPUT_PULLUP : INPUT_PULLDOWN));
 #endif
   dht.begin();
 }

@@ -49,12 +49,13 @@ bool poll(uint32_t now, char* uidOut, size_t len) {
     if ((now - lastInitTryMs) >= 5000) initReader(now);
     return false;
   }
-  // RC522 thỉnh thoảng "đơ" do nhiễu nguồn -> đọc VersionReg định kỳ, hỏng thì init lại
+  // RC522 thỉnh thoảng "đơ" hoặc bị tắt ăng-ten do sụt áp bơm/servo -> kiểm tra VersionReg & TxControlReg
   if ((now - lastHealthMs) >= RFID_HEALTH_CHECK_MS) {
     lastHealthMs = now;
     const uint8_t v = mfrc.PCD_ReadRegister(MFRC522::VersionReg);
-    if (!versionOk(v)) {
-      logf("RFID", "RC522 khong phan hoi (0x%02X) -> khoi tao lai", v);
+    const uint8_t txCtrl = mfrc.PCD_ReadRegister(MFRC522::TxControlReg);
+    if (!versionOk(v) || (txCtrl & 0x03) != 0x03) {
+      logf("RFID", "RC522 khong phan hoi/tat ang-ten (ver=0x%02X, tx=0x%02X) -> khoi tao lai", v, txCtrl);
       present = false;
       initReader(now);
       return false;

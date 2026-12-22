@@ -324,10 +324,13 @@ void ControlEngine::handleRfid(SharedData& d, const char* uid, uint32_t now, Com
     const bool heldOpen = st.gate == GateState::OPEN && !st.gateTimed;   // đang mở giữ (OPEN thủ công)
     if (!heldByEmergency && !heldOpen) openGate(d, GateReason::RFID_ALLOW, true, now);
   } else {
-    beep(d, BuzzerPattern::BEEP_3);
-    log("RFID TU CHOI: %s (the la)", norm);
-    if (st.gate == GateState::CLOSED) {
+    log("RFID TU CHOI: %s (the la) -> DONG CUA", norm);
+    const bool heldByEmergency = st.emergency && d.cfg.autoOpenGateOnEmergency;
+    if (!heldByEmergency && st.gate == GateState::OPEN) {
+      closeGate(d, GateReason::RFID_DENY);
+    } else if (st.gate == GateState::CLOSED) {
       st.gateReason = GateReason::RFID_DENY;
+    }
       st.gateReasonHoldUntilMs = now + (uint32_t)d.cfg.gateAutoCloseMs;
     }
   }

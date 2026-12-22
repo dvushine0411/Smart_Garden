@@ -673,7 +673,7 @@ function renderBanners(online, has) {
     list.push(['warn', 'Bơm bị khóa do nghi chạy khô', 'Bơm nhiều lần mà độ ẩm đất không tăng: kiểm tra bể nước và cảm biến đất rồi bấm “Xóa lỗi”.', ['Xóa lỗi', 'clearFault', undefined]]);
   }
   if (tv('sensor_fault_soil')) list.push(['warn', 'Cảm biến độ ẩm đất lỗi', 'Tưới tự động tạm dừng. Kiểm tra dây AOUT ở GPIO 34.']);
-  if (tv('sensor_fault_dht')) list.push(['warn', 'Cảm biến nhiệt độ/độ ẩm (DHT) lỗi', 'Không tưới theo nhiệt độ. Kiểm tra dây DATA ở GPIO 4.']);
+  if (tv('sensor_fault_dht')) list.push(['warn', 'Cảm biến nhiệt độ/độ ẩm (DHT) lỗi', 'Không tưới theo nhiệt độ. Kiểm tra dây DATA ở GPIO 33.']);
   if (tv('rfid_ready') === false) list.push(['info', 'Đầu đọc RFID chưa sẵn sàng', 'Thiết bị đang tự khởi tạo lại RC522.']);
   if (tv('gas_warmup')) list.push(['info', 'Cảm biến gas đang làm nóng', 'Chưa phát hiện gas trong 20 s đầu sau khi khởi động.']);
   if (tv('sim_active')) list.push(['info', 'Thiết bị đang dùng dữ liệu giả lập', 'Có lệnh “sim” trên Serial – số liệu không phải từ cảm biến thật.']);
