@@ -2,7 +2,7 @@
 #include <Arduino.h>
 class MFRC522 {
  public:
-  enum PCD_Register : uint8_t { VersionReg = 0x37 << 1 };
+  enum PCD_Register : uint8_t { TxControlReg = 0x14 << 1, VersionReg = 0x37 << 1 };
   enum PCD_RxGain : uint8_t { RxGain_max = 0x07 << 4 };
   struct Uid { uint8_t size; uint8_t uidByte[10]; uint8_t sak; };
   Uid uid;

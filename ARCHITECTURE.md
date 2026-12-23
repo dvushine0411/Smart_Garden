@@ -3,7 +3,7 @@
 ## 1. Tổng quan hệ thống
 Hệ thống vườn thông minh STEM chạy trên vi điều khiển **ESP32 Dev Module (board `esp32dev`, bản 30 hoặc 38 chân; vẫn build được cho `esp32doit-devkit-v1` qua env `esp32doit`)**, kết hợp:
 - **Điều khiển tự động theo ngưỡng** tại chỗ (tưới nước theo độ ẩm đất/nhiệt độ có cơ chế trễ *hysteresis*, mở cửa bằng thẻ RFID, tự động xử lý khẩn cấp khi phát hiện lửa/khí gas).
-- **Điều khiển thủ công & cấu hình từ xa** qua **ThingsBoard Cloud** (`thingsboard.cloud:1883`, giao thức MQTT) và ứng dụng di động **ThingsBoard Mobile App** (hai chiều bằng RPC + Shared Attributes).
+- **Điều khiển thủ công & cấu hình từ xa** qua **ThingsBoard Cloud** (`thingsboard.cloud:8883` có mã hóa TLS, giao thức MQTT) và ứng dụng di động **ThingsBoard Mobile App** (hai chiều bằng RPC + Shared Attributes).
 - **Hoạt động độc lập khi mất mạng (Offline-first):** Mọi logic an toàn, quẹt thẻ mở cửa và tự động tưới vẫn chạy bình thường nhờ kiến trúc **FreeRTOS đa nhiệm** ngay cả khi Wi-Fi/MQTT đứt kết nối.
 
 ---
@@ -153,7 +153,7 @@ Không dùng chân strapping (`GPIO 0, 2, 12, 15`), **không dùng GPIO 6–11**
 
 ## 7. Hợp đồng dữ liệu ThingsBoard Cloud (MQTT Contract)
 
-- **Broker:** `thingsboard.cloud`, cổng `1883`
+- **Broker:** `thingsboard.cloud`, cổng `8883` (MQTT qua TLS 1.2, xác minh máy chủ bằng chứng chỉ gốc trong `tb_root_ca.h`; TLS lỗi thì chạy offline, không tự hạ xuống cổng `1883`)
 - **Xác thực:** `username = TB_ACCESS_TOKEN` (từ `include/secrets.h`)
 - **Client ID:** Sinh duy nhất theo `WiFi.macAddress()` (ví dụ `smartgarden-<mac>`).
 

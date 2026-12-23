@@ -14,6 +14,14 @@
 #include "secrets.example.h"
 #endif
 
+#ifndef TB_USE_TLS
+#define TB_USE_TLS 1
+#endif
+#if TB_USE_TLS
+#include <WiFiClientSecure.h>
+#include "tb_root_ca.h"
+#endif
+
 #ifndef BOARD_NAME
 #define BOARD_NAME "esp32dev"
 #endif
@@ -29,7 +37,14 @@ constexpr const char* TOPIC_ATTR_RESP_PREFIX = "v1/devices/me/attributes/respons
 constexpr const char* TOPIC_RPC_REQ_PREFIX = "v1/devices/me/rpc/request/";
 constexpr const char* TOPIC_RPC_RESP_PREFIX = "v1/devices/me/rpc/response/";
 
+#if TB_USE_TLS
+WiFiClientSecure net;
+// secrets.h cũ còn ghi 1883 (cổng không mã hóa) thì tự chuyển sang cổng TLS
+constexpr uint16_t MQTT_PORT = (TB_PORT == 1883) ? TB_TLS_PORT : TB_PORT;
+#else
 WiFiClient net;
+constexpr uint16_t MQTT_PORT = TB_PORT;
+#endif
 PubSubClient mqtt(net);
 char clientId[32];
 char macStr[18];
@@ -147,10 +162,15 @@ void publishClientAttributes(uint32_t now) {
 
 bool connectMqtt(uint32_t now) {
   lastMqttTryMs = now;
-  logf("MQTT", "Ket noi %s:%d ...", TB_SERVER, TB_PORT);
+  logf("MQTT", "Ket noi %s:%u (%s) ...", TB_SERVER, (unsigned)MQTT_PORT, TB_USE_TLS ? "TLS" : "KHONG MA HOA");
   // ThingsBoard: username = ACCESS_TOKEN, không mật khẩu
   if (!mqtt.connect(clientId, TB_ACCESS_TOKEN, nullptr)) {
     logf("MQTT", "That bai (state=%d) - thu lai sau %d s", mqtt.state(), MQTT_RETRY_MS / 1000);
+#if TB_USE_TLS
+    char err[100] = "";
+    if (net.lastError(err, sizeof(err)) != 0) logf("TLS", "Loi: %s", err);
+    net.stop();   // giải phóng bộ nhớ TLS trước lần thử sau
+#endif
     return false;
   }
   mqtt.subscribe("v1/devices/me/rpc/request/+", 1);
@@ -166,7 +186,7 @@ bool connectMqtt(uint32_t now) {
     StateLock lock;
     g_data.st.telemetryDirty = true;
   }
-  logf("MQTT", "Da ket noi ThingsBoard (clientId=%s)", clientId);
+  logf("MQTT", "Da ket noi ThingsBoard (clientId=%s)%s", clientId, TB_USE_TLS ? " - DA MA HOA TLS" : " - KHONG MA HOA");
   return true;
 }
 
@@ -285,7 +305,11 @@ void taskFn(void*) {
   lastWifiBeginMs = millis();
   logf("WIFI", "Dang ket noi SSID '%s' ...", WIFI_SSID);
 
-  mqtt.setServer(TB_SERVER, TB_PORT);
+#if TB_USE_TLS
+  net.setCACert(TB_ROOT_CA);   // KHÔNG dùng setInsecure(): sẽ không phát hiện được máy chủ giả
+  net.setHandshakeTimeout(TLS_HANDSHAKE_TIMEOUT_S);
+#endif
+  mqtt.setServer(TB_SERVER, MQTT_PORT);
   mqtt.setBufferSize(MQTT_BUFFER_SIZE);
   mqtt.setKeepAlive(MQTT_KEEPALIVE_S);
   mqtt.setSocketTimeout(MQTT_SOCKET_TIMEOUT_S);

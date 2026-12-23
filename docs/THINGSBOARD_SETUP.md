@@ -15,7 +15,7 @@
    ESP32 chỉ dùng được Wi-Fi **2.4 GHz**. Nếu để nguyên `YOUR_...`, firmware tự chạy **offline** (log: `chay OFFLINE`).
 4. Nạp code, mở Serial: thấy `[MQTT] Da ket noi ThingsBoard` và tab **Latest telemetry** của thiết bị bắt đầu có dữ liệu.
 
-Thiết bị dùng MQTT `thingsboard.cloud:1883`, username = Access Token, client ID = `smartgarden-<mac>`.
+Thiết bị dùng MQTT qua TLS `thingsboard.cloud:8883` (đã mã hóa), username = Access Token, client ID = `smartgarden-<mac>`.
 
 ## 2. Dữ liệu thiết bị gửi lên
 
@@ -147,3 +147,11 @@ Bật thông báo đẩy về điện thoại trong **Notification center → Ru
 
 Gói miễn phí ThingsBoard Cloud giới hạn số message / data point. Mặc định firmware gửi 3 s/lần, gần 29.000 bản tin/ngày (≈ 20 key/bản tin).
 Có thể tăng `telemetry_interval_ms` lên 10000–30000 để tiết kiệm; sự kiện quan trọng vẫn được gửi ngay.
+
+## 8. Kết nối mã hóa (TLS)
+
+- Mặc định bật. `secrets.h` cũ còn ghi `TB_PORT 1883` vẫn dùng được, code tự chuyển sang cổng 8883.
+- Kết nối thành công, Serial in: `Da ket noi ThingsBoard ... - DA MA HOA TLS`.
+- Lỗi chứng chỉ hoặc mạng chặn cổng 8883: Serial in `[TLS] Loi: ...`. Thử mạng khác, ví dụ điểm phát Wi-Fi từ điện thoại (2.4 GHz).
+- Dùng ThingsBoard tự cài hoặc cần dò lỗi: thêm `#define TB_USE_TLS 0` và để `TB_PORT 1883` trong `secrets.h`.
+- Sau khi bật TLS lần đầu, nên đổi Access Token, vì token cũ từng được gửi không mã hóa.

@@ -331,8 +331,7 @@ void ControlEngine::handleRfid(SharedData& d, const char* uid, uint32_t now, Com
     } else if (st.gate == GateState::CLOSED) {
       st.gateReason = GateReason::RFID_DENY;
     }
-      st.gateReasonHoldUntilMs = now + (uint32_t)d.cfg.gateAutoCloseMs;
-    }
+    st.gateReasonHoldUntilMs = now + (uint32_t)d.cfg.gateAutoCloseMs;
   }
 }
 

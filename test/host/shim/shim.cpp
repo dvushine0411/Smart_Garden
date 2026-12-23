@@ -484,8 +484,9 @@ float DHT::readHumidity(bool) {
 }
 
 void MFRC522::PCD_Init() {}
-uint8_t MFRC522::PCD_ReadRegister(PCD_Register) {
+uint8_t MFRC522::PCD_ReadRegister(PCD_Register reg) {
   std::lock_guard<std::mutex> l(hw.m);
+  if (reg == TxControlReg) return hw.rc522 ? 0x83 : 0x00;   // 0x03 = ăng-ten đang bật
   return hw.rc522 ? 0x92 : 0x00;
 }
 bool MFRC522::PICC_IsNewCardPresent() {

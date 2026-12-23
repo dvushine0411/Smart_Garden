@@ -88,7 +88,7 @@
 #define CLOUD_TASK_PERIOD_MS    100
 #define SAFETY_TASK_STACK       4096
 #define ENV_TASK_STACK          6144
-#define CLOUD_TASK_STACK        8192
+#define CLOUD_TASK_STACK        12288 // bắt tay TLS cần nhiều stack hơn
 #define SAFETY_TASK_PRIO        3
 #define ENV_TASK_PRIO           2
 #define CLOUD_TASK_PRIO         1
@@ -121,7 +121,7 @@
 #define PUMP_PULSE_ON_MS         1000  // Chế độ bơm chậm: chạy 1 giây
 #define PUMP_PULSE_OFF_MS        4000  // Nghỉ 4 giây rồi mới bơm đợt tiếp theo
 #define DEFAULT_SILENCE_S       60
-#define DRY_RUN_MAX_CYCLES      0     // 0 = tắt khóa FAULT_LOCK khi test bơm khô
+#define DRY_RUN_MAX_CYCLES      3     // 3 đợt bơm liền mà đất không ẩm lên -> FAULT_LOCK (hết nước / cảm biến tuột dây). 0 = tắt, CHỈ khi test
 #define DRY_RUN_MIN_RISE_PCT    3     // Độ ẩm phải tăng >= 3% mỗi chu kỳ bơm
 #define PUMP_HARD_LIMIT_MS      130000UL // Chốt chặn cuối (độc lập control_engine) — lớn hơn mọi timeout cấu hình
 #define RFID_REPEAT_GUARD_MS    2000  // Bỏ qua cùng 1 thẻ quẹt lặp trong 2 s
@@ -138,6 +138,11 @@
 // -----------------------------------------------------------------------------
 // MẠNG / MQTT
 // -----------------------------------------------------------------------------
+// Mã hóa đường truyền ESP32 <-> ThingsBoard (TLS) và xác minh máy chủ bằng include tb_root_ca.h.
+// Muốn tắt tạm để dò lỗi hoặc dùng ThingsBoard tự cài: thêm  #define TB_USE_TLS 0  vào secrets.h.
+// Code KHÔNG bao giờ tự hạ xuống kết nối không mã hóa khi TLS lỗi.
+#define TB_TLS_PORT             8883
+#define TLS_HANDSHAKE_TIMEOUT_S 15
 #define MQTT_BUFFER_SIZE        1536  // >= 1024 theo yêu cầu; dư cho getSystemState
 #define MQTT_MAX_PAYLOAD        (MQTT_BUFFER_SIZE - 96)  // chừa header MQTT + topic
 #define MQTT_KEEPALIVE_S        30
